@@ -33,7 +33,7 @@ Remember to URL-encode the pattern (`encodeURIComponent`), since it uses `&`, `#
 | `x&y` | both must match (binds tighter than `|`) |
 | `x|y` | either matches |
 
-Note that `&` binds to the single item next to it, so write `({5}&C*)` rather than `{5}&C*`.
+Note that `&` joins only the single items on either side of it, so write `{5}&(C*)` rather than `{5}&C*`.
 
 ### Response
 
@@ -48,7 +48,7 @@ Errors come back as HTTP 400 with `{ "error": "..." }`.
 
 ```js
 const url = new URL("https://liviu-wordfinder.azurewebsites.net/api/words");
-url.searchParams.set("pattern", "({5}&C*)");
+url.searchParams.set("pattern", "{5}&(C*)");
 const { words } = await (await fetch(url)).json();
 ```
 
