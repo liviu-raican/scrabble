@@ -1,7 +1,5 @@
 using System.Diagnostics;
-using System.Text.Json;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 
@@ -16,20 +14,13 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
 {
     public static readonly TimeSpan TimeBudget = TimeSpan.FromSeconds(30);
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
     [Function("words")]
     public async Task Run(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "words")] HttpRequest request)
     {
         HttpResponse response = request.HttpContext.Response;
         CancellationToken aborted = request.HttpContext.RequestAborted;
-
-        response.StatusCode = StatusCodes.Status200OK;
-        response.ContentType = "text/event-stream; charset=utf-8";
-        response.Headers.CacheControl = "no-cache";
-        response.Headers["X-Accel-Buffering"] = "no";
-        request.HttpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+        ServerSentEvents.Start(response);
 
         IQueryCollection query = request.Query;
         int count = 0;
@@ -48,11 +39,11 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
                     break;
                 }
 
-                await Send(response, "word", word, aborted);
+                await ServerSentEvents.Send(response, "word", word, aborted);
                 count++;
             }
 
-            await Send(response, "done", JsonSerializer.Serialize(new { count, truncated }, Json), aborted);
+            await ServerSentEvents.SendJson(response, "done", new { count, truncated }, aborted);
         }
         catch (OperationCanceledException) when (aborted.IsCancellationRequested)
         {
@@ -60,18 +51,12 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
         }
         catch (WordQuery.BadRequestException ex)
         {
-            await Send(response, "error", JsonSerializer.Serialize(new { error = ex.Message }, Json), aborted);
+            await ServerSentEvents.SendJson(response, "error", new { error = ex.Message }, aborted);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Word search failed for pattern {Pattern} after {Count} words", query["pattern"].ToString(), count);
-            await Send(response, "error", JsonSerializer.Serialize(new { error = "The search failed." }, Json), aborted);
+            await ServerSentEvents.SendJson(response, "error", new { error = "The search failed." }, aborted);
         }
-    }
-
-    private static async Task Send(HttpResponse response, string eventName, string data, CancellationToken cancellationToken)
-    {
-        await response.WriteAsync($"event: {eventName}\ndata: {data}\n\n", cancellationToken);
-        await response.Body.FlushAsync(cancellationToken);
     }
 }
