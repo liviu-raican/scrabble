@@ -13,7 +13,7 @@ over the embedded Romanian dictionary.
 | `letters` | no | The stones available, e.g. `CASA?`. `?` or `_` is a blank. Omit to use the full Romanian bag. |
 | `minValue` | no | Minimum word value. Setting `minValue` or `maxValue` switches on the value rule, which only allows words buildable from `letters`. Without them, `letters` only affects the point-value tokens (`1`..`0`), so `pattern=*&letters=CASA` returns any word. |
 | `maxValue` | no | Maximum word value. Must be at least `minValue`. |
-| `limit` | no | Maximum words returned, 1 to 2000. Default 200. |
+| `limit` | no | Maximum words returned, 1 to 10000. Default 2000. |
 
 Remember to URL-encode the pattern (`encodeURIComponent`), since it uses `&`, `#`, `?`, `+` and `/`.
 
@@ -35,21 +35,41 @@ Remember to URL-encode the pattern (`encodeURIComponent`), since it uses `&`, `#
 
 Note that `&` joins only the single items on either side of it, so write `{5}&(C*)` rather than `{5}&C*`.
 
-### Response
+### Response: Server-Sent Events
 
-```json
-{ "pattern": "cas*", "letters": null, "count": 10, "truncated": true, "words": ["CASABILA", "..."] }
+The response is `text/event-stream`. Words are sent the moment WordFinder finds them:
+
+```
+event: word
+data: CABAZ
+
+event: word
+data: CABLA
+
+event: done
+data: {"count":2,"truncated":false}
 ```
 
-`truncated` is true when the limit (or a 10 second time budget) stopped the search early.
-Errors come back as HTTP 400 with `{ "error": "..." }`.
+| Event | `data` | Meaning |
+| --- | --- | --- |
+| `word` | the word, plain text | one match |
+| `done` | `{"count": n, "truncated": bool}` | end of stream; `truncated` is true when `limit` or the 30 second time budget stopped the search |
+| `error` | `{"error": "message"}` | invalid parameters or pattern; ends the stream (HTTP status is still 200) |
+
+Exactly one `done` or `error` event ends every stream. **Close the `EventSource` on either one**, otherwise the
+browser reconnects and runs the search again.
 
 ### Example
 
 ```js
 const url = new URL("https://liviu-wordfinder.azurewebsites.net/api/words");
 url.searchParams.set("pattern", "{5}&(C*)");
-const { words } = await (await fetch(url)).json();
+const source = new EventSource(url);
+source.addEventListener("word", e => console.log(e.data));
+source.addEventListener("done", e => { source.close(); console.log(JSON.parse(e.data)); });
+source.addEventListener("error", e => { source.close(); if (e.data) console.error(JSON.parse(e.data).error); });
 ```
+
+`EventSource` fires its own `error` event (without `data`) on network failures, hence the `e.data` check.
 
 CORS allows `liviuraican.ro` and `www.liviuraican.ro` (http and https).

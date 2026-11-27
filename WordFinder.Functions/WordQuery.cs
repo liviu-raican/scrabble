@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Scrabble.Game;
 using Scrabble.RO;
 
@@ -7,16 +6,13 @@ namespace WordFinder.Functions;
 /// <summary>Runs a WordFinder pattern search against the Romanian dictionary.</summary>
 public static class WordQuery
 {
-    public const int DefaultLimit = 200;
-    public const int MaxLimit = 2000;
+    public const int DefaultLimit = 2000;
+    public const int MaxLimit = 10000;
     public const int MaxPatternLength = 300;
-    public static readonly TimeSpan TimeBudget = TimeSpan.FromSeconds(10);
 
     private static readonly WordSearch.WordFinder Finder = new(RomanianGame.Dictionary);
 
     public sealed record Request(string Pattern, string? Letters, uint MinValue, uint? MaxValue, int Limit);
-
-    public sealed record Result(string Pattern, string? Letters, int Count, bool Truncated, IReadOnlyList<string> Words);
 
     /// <summary>Validation or pattern errors that should be reported to the caller as HTTP 400.</summary>
     public sealed class BadRequestException(string message, Exception? inner = null) : Exception(message, inner);
@@ -51,37 +47,40 @@ public static class WordQuery
         return new Request(pattern, letters, min, max, take);
     }
 
-    public static Result Run(Request request)
+    /// <summary>
+    /// Validates the request eagerly (throwing <see cref="BadRequestException"/>), then returns the words lazily,
+    /// in the order WordFinder yields them. Errors raised mid-search also surface as <see cref="BadRequestException"/>.
+    /// </summary>
+    public static IEnumerable<string> Search(Request request)
     {
         PlayingBag bag = CreateBag(request.Letters);
         uint? range = request.MaxValue is null ? null : request.MaxValue - request.MinValue;
 
-        List<string> words = [];
-        bool truncated = false;
-        Stopwatch stopwatch = Stopwatch.StartNew();
-        try
-        {
-            foreach (string word in Finder.FindWords(request.Pattern, bag, request.MinValue, range))
-            {
-                if (words.Count == request.Limit || stopwatch.Elapsed > TimeBudget)
-                {
-                    truncated = true;
-                    break;
-                }
+        IEnumerator<string> enumerator = Wrap(() => Finder.FindWords(request.Pattern, bag, request.MinValue, range).GetEnumerator());
+        return Enumerate(enumerator);
+    }
 
-                words.Add(word);
+    private static IEnumerable<string> Enumerate(IEnumerator<string> enumerator)
+    {
+        using (enumerator)
+        {
+            while (Wrap(enumerator.MoveNext))
+            {
+                yield return enumerator.Current;
             }
         }
-        catch (FormatException ex)
-        {
-            throw new BadRequestException(ex.Message, ex);
-        }
-        catch (ArgumentException ex)
-        {
-            throw new BadRequestException(ex.Message, ex);
-        }
+    }
 
-        return new Result(request.Pattern, request.Letters, words.Count, truncated, words);
+    private static T Wrap<T>(Func<T> action)
+    {
+        try
+        {
+            return action();
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException)
+        {
+            throw new BadRequestException(ex.Message, ex);
+        }
     }
 
     /// <summary>
