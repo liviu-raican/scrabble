@@ -17,14 +17,15 @@
                 (keydown)="onKeydown($event)"
                 [placeholder]="t()['placeholder']" [attr.aria-label]="t()['placeholder']"
                 spellcheck="false" autocomplete="off" autocapitalize="characters" autofocus></textarea>
-      <button type="button" class="send" [disabled]="!canSearch() || loading()" (click)="search()">
-        {{ loading() ? t()['searching'] : t()['search'] }}
-      </button>
+      <button type="button" class="send" [disabled]="!canSearch()" (click)="search()">{{ t()['search'] }}</button>
     </div>
 
     <div class="status" aria-live="polite">
       @if (error()) {
         <span class="error" role="alert">{{ error() }}</span>
+      } @else if (loading()) {
+        <strong>{{ countLabel(received()) }}</strong>
+        <span>{{ t()['searching'] }}</span>
       } @else if (count() !== null) {
         <strong>{{ countLabel(count()!) }}</strong>
         @if (count() === 0) { <span>{{ t()['none'] }}</span> }

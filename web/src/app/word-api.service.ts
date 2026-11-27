@@ -9,20 +9,23 @@ export interface WordQuery {
   limit?: number | null;
 }
 
-export interface WordResult {
-  pattern: string;
-  letters: string | null;
+export interface WordDone {
   count: number;
   truncated: boolean;
-  words: string[];
 }
 
-/** The service could not be reached at all (offline, DNS, CORS). */
+/** The service could not be reached, or the stream broke before it finished. */
 export class NetworkError extends Error {}
 
+/**
+ * Streams words from the API's Server-Sent Events endpoint.
+ *
+ * Uses fetch rather than EventSource: EventSource reconnects (and reruns the search)
+ * on its own and cannot be cancelled as cleanly as an AbortSignal.
+ */
 @Injectable({ providedIn: 'root' })
 export class WordApiService {
-  async search(q: WordQuery, signal?: AbortSignal): Promise<WordResult> {
+  async stream(q: WordQuery, onWord: (word: string) => void, signal?: AbortSignal): Promise<WordDone> {
     const params = new URLSearchParams({ pattern: q.pattern });
     if (q.letters) params.set('letters', q.letters);
     if (q.minValue != null) params.set('minValue', String(q.minValue));
@@ -31,16 +34,62 @@ export class WordApiService {
 
     let res: Response;
     try {
-      res = await fetch(`${environment.apiUrl}?${params}`, { signal });
+      res = await fetch(`${environment.apiUrl}?${params}`, {
+        signal,
+        headers: { Accept: 'text/event-stream' },
+      });
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;
       throw new NetworkError('network');
     }
-
-    const body = await res.json().catch(() => null);
-    if (!res.ok) {
+    if (!res.ok || !res.body) {
+      const body = await res.json().catch(() => null);
       throw new Error(body?.error ?? `HTTP ${res.status}`);
     }
-    return body as WordResult;
+
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    let event = 'message';
+    let data: string[] = [];
+
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+
+        let nl: number;
+        while ((nl = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, nl).replace(/\r$/, '');
+          buffer = buffer.slice(nl + 1);
+
+          if (line === '') {
+            // Blank line: dispatch the event collected so far.
+            const payload = data.join('\n');
+            if (event === 'word') {
+              onWord(payload);
+            } else if (event === 'done') {
+              return JSON.parse(payload) as WordDone;
+            } else if (event === 'error') {
+              throw new Error(JSON.parse(payload).error ?? 'Error');
+            }
+            event = 'message';
+            data = [];
+          } else if (line.startsWith('event:')) {
+            event = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            data.push(line.slice(5).replace(/^ /, ''));
+          }
+          // Comments (":") and other fields are ignored.
+        }
+      }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError' || !(e instanceof TypeError)) throw e;
+      throw new NetworkError('network');
+    } finally {
+      reader.cancel().catch(() => {});
+    }
+    // The stream closed without a done or error event.
+    throw new NetworkError('network');
   }
 }

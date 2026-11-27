@@ -26,12 +26,16 @@ export class AppComponent {
 
   loading = signal(false);
   error = signal<string | null>(null);
-  words = signal<string[]>([]);
+  /** Words shown so far, one per line. */
+  resultsText = signal('');
+  received = signal(0);
+  /** Final count from the server's done event; null while streaming. */
   count = signal<number | null>(null);
   truncated = signal(false);
-  resultsText = computed(() => this.words().join('\n'));
 
   private abort?: AbortController;
+  private pending: string[] = [];
+  private frame?: number;
 
   constructor() {
     effect(() => {
@@ -58,27 +62,52 @@ export class AppComponent {
   }
 
   async search() {
-    // Always start from an empty result list.
-    this.words.set([]);
+    // A new search cancels any stream still running and always empties the results.
+    this.abort?.abort();
+    this.pending = [];
+    this.resultsText.set('');
+    this.received.set(0);
     this.count.set(null);
     this.truncated.set(false);
     this.error.set(null);
     if (!this.canSearch()) return;
 
-    this.abort?.abort();
-    this.abort = new AbortController();
+    const ctrl = new AbortController();
+    this.abort = ctrl;
     this.loading.set(true);
     try {
-      const r = await this.api.search({ pattern: this.cleanPattern(), limit: RESULT_LIMIT }, this.abort.signal);
-      this.words.set(r.words);
-      this.count.set(r.count);
-      this.truncated.set(r.truncated);
+      const done = await this.api.stream(
+        { pattern: this.cleanPattern(), limit: RESULT_LIMIT },
+        (w) => this.queue(w),
+        ctrl.signal,
+      );
+      this.flush();
+      this.count.set(done.count);
+      this.truncated.set(done.truncated);
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return;
+      if (ctrl.signal.aborted) return;
+      this.flush();
       this.error.set(e instanceof NetworkError ? this.t()['network'] : (e as Error).message);
     } finally {
-      this.loading.set(false);
+      if (this.abort === ctrl) this.loading.set(false);
     }
+  }
+
+  /** Words arrive one by one; paint them at most once per frame. */
+  private queue(word: string) {
+    this.pending.push(word);
+    if (this.frame == null) {
+      this.frame = requestAnimationFrame(() => this.flush());
+    }
+  }
+
+  private flush() {
+    if (this.frame != null) { cancelAnimationFrame(this.frame); this.frame = undefined; }
+    if (!this.pending.length) return;
+    const chunk = this.pending.join('\n');
+    this.resultsText.update((t) => (t ? t + '\n' : '') + chunk);
+    this.received.update((n) => n + this.pending.length);
+    this.pending = [];
   }
 
   private loadLang(): Lang {
