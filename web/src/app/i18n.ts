@@ -30,10 +30,10 @@ export const SYNTAX: SyntaxItem[] = [
   { token: '{n-}', key: 'lenMin' },
   { token: '{-m}', key: 'lenMax' },
   { token: '#', key: 'word' },
-  { token: '[x]', key: 'optional', examples: ['[RE]FACE', 'CAS[A]'] },
-  { token: '(x)', key: 'group', examples: ['CA(S|R)A', '(C*|P*)&{3}'] },
   { token: '&', key: 'and', examples: ['{5}&C*&*A', '{5}&C*|*A'] },
   { token: '|', key: 'or', examples: ['CA?|PA?|MA?', 'C*|P*&{3}'] },
+  { token: '[x]', key: 'optional', examples: ['[RE]FACE', 'CAS[A]'] },
+  { token: '(x)', key: 'group', examples: ['CA(S|R)A', '(C*|P*)&{3}'] },
 ];
 
 type Dict = Record<string, string>;
