@@ -56,6 +56,8 @@ data: {"count":2,"truncated":false}
 | `done` | `{"count": n, "truncated": bool}` | end of stream; `truncated` is true when `limit` or the 30 second time budget stopped the search |
 | `error` | `{"error": "message"}` | invalid parameters or pattern; ends the stream (HTTP status is still 200) |
 
+Every stream starts with an SSE comment line, `: open`, sent right away so the connection opens before the first match. `EventSource` ignores it; a hand-written `fetch` parser should skip lines starting with `:`. Closing the connection (`EventSource.close()` or aborting the fetch) stops the search on the server within moments, even while it is finding nothing.
+
 Exactly one `done` or `error` event ends every stream. **Close the `EventSource` on either one**, otherwise the
 browser reconnects and runs the search again.
 

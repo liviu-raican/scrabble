@@ -17,12 +17,14 @@ public sealed class AnagramsFunction(ILogger<AnagramsFunction> logger)
     {
         HttpResponse response = request.HttpContext.Response;
         CancellationToken aborted = request.HttpContext.RequestAborted;
-        ServerSentEvents.Start(response);
 
         IQueryCollection query = request.Query;
         int count = 0;
         try
         {
+            // Send headers now, so the client sees the stream open and can drop it before the first match.
+            await ServerSentEvents.StartAsync(response, aborted);
+
             AnagramQuery.Request parsed = AnagramQuery.Parse(query["letters"], query["maxAdded"], query["limit"]);
 
             // The search stops when the client disconnects or the time budget runs out, even between matches.

@@ -19,12 +19,14 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
     {
         HttpResponse response = request.HttpContext.Response;
         CancellationToken aborted = request.HttpContext.RequestAborted;
-        ServerSentEvents.Start(response);
 
         IQueryCollection query = request.Query;
         int count = 0;
         try
         {
+            // Send headers now, so the client sees the stream open and can drop it before the first match.
+            await ServerSentEvents.StartAsync(response, aborted);
+
             WordQuery.Request parsed = WordQuery.Parse(
                 query["pattern"], query["letters"], query["minValue"], query["maxValue"], query["limit"]);
 
