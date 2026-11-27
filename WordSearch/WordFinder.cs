@@ -61,21 +61,24 @@ public sealed class WordFinder(DawgxDictionary dictionary)
 
         private IRule ParseAll()
         {
-            List<IRule> rules = [ParsePrimary()];
+            List<IRule> rules = [ParseSequence()];
             while (Take('&'))
             {
-                rules.Add(ParsePrimary());
+                rules.Add(ParseSequence());
             }
 
             return rules.Count == 1 ? rules[0] : new AllRule(rules);
         }
 
-        private IRule ParseExpression()
+        // Precedence, tightest first: sequence, then '&', then '|' (as in regular expressions).
+        private IRule ParseExpression() => ParseAny();
+
+        private IRule ParseSequence()
         {
             List<IRule> sequence = [];
             while (position < pattern.Length && !IsExpressionEnd(pattern[position]))
             {
-                sequence.Add(ParseAny());
+                sequence.Add(ParsePrimary());
             }
 
             if (sequence.Count == 0)

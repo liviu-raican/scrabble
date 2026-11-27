@@ -30,10 +30,10 @@ Remember to URL-encode the pattern (`encodeURIComponent`), since it uses `&`, `#
 | `#` | a dictionary word |
 | `[x]` | optional `x` |
 | `(x)` | grouping |
-| `x&y` | both must match (binds tighter than `|`) |
+| `x&y` | both must match |
 | `x|y` | either matches |
 
-Note that `&` joins only the single items on either side of it, so write `{5}&(C*)` rather than `{5}&C*`.
+Precedence works like regular expressions: a sequence binds tightest, then `&`, then `|`. So `CA?|PA?` means `(CA?)|(PA?)`, `{5}&C*` needs no parentheses, and `{5}&C*|*A` means `({5}&C*)|(*A)`. Use parentheses to scope an alternative inside a word, as in `CA(S|R)A`.
 
 ### Response: Server-Sent Events
 
@@ -63,7 +63,7 @@ browser reconnects and runs the search again.
 
 ```js
 const url = new URL("https://liviu-wordfinder.azurewebsites.net/api/words");
-url.searchParams.set("pattern", "{5}&(C*)");
+url.searchParams.set("pattern", "{5}&C*");
 const source = new EventSource(url);
 source.addEventListener("word", e => console.log(e.data));
 source.addEventListener("done", e => { source.close(); console.log(JSON.parse(e.data)); });
