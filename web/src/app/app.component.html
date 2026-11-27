@@ -13,7 +13,7 @@
     <div class="query">
       <textarea class="pattern" [class.multi]="multiline()"
                 [rows]="multiline() ? 8 : 1" [attr.wrap]="multiline() ? 'soft' : 'off'"
-                [value]="pattern()" (input)="pattern.set($any($event.target).value)"
+                [value]="pattern()" (input)="onInput($any($event.target))"
                 (keydown)="onKeydown($event)"
                 [placeholder]="t()['placeholder']" [attr.aria-label]="t()['placeholder']"
                 spellcheck="false" autocomplete="off" autocapitalize="characters" autofocus></textarea>

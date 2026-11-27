@@ -64,6 +64,18 @@ export class AppComponent {
     });
   }
 
+  /** Keep the pattern in capitals (typed or pasted), without moving the caret. */
+  onInput(el: HTMLTextAreaElement) {
+    const upper = el.value.toLocaleUpperCase('ro-RO');
+    if (upper !== el.value) {
+      const { selectionStart, selectionEnd, selectionDirection } = el;
+      el.value = upper;
+      // Romanian letters keep their length when capitalised; clamp just in case.
+      el.setSelectionRange(Math.min(selectionStart, upper.length), Math.min(selectionEnd, upper.length), selectionDirection);
+    }
+    this.pattern.set(upper);
+  }
+
   onKeydown(e: KeyboardEvent) {
     // Ctrl+Enter sends; plain Enter adds a line (and switches to the multiline box).
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
