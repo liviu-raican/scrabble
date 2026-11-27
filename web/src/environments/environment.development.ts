@@ -2,6 +2,4 @@
 export const environment = {
   apiUrl: '/api/words',
   anagramUrl: '/api/anagrams',
-  /** Fake the anagram endpoint from /api/words (only until the real one exists). */
-  mockAnagrams: true,
 };

@@ -13,31 +13,28 @@ export interface Anagram {
 }
 
 const DEBOUNCE_MS = 250;
+/** Ask for everything the API allows, so the words with fewest added letters are never cut off. */
+const LIMIT = 10000;
 
 /** Keeps capital letters only, the way the anagram box shows them. */
 export function normalizeLetters(value: string): string {
   return value.toLocaleUpperCase('ro-RO').replace(/[^\p{L}]/gu, '');
 }
 
-/**
- * Splits a word into rack letters and added letters. Rack letters are matched left
- * to right, so for rack CAS the word CASA shows the last A as added.
- */
-export function markExtra(word: string, rack: string): Anagram {
-  const left = new Map<string, number>();
-  for (const c of rack) left.set(c, (left.get(c) ?? 0) + 1);
+/** One `word` event from /api/anagrams. */
+interface AnagramEvent { word: string; added: string[]; addedAt: number[]; }
 
+/** Splits a word into typed letters and added letters, using the positions the API sends. */
+export function toAnagram(e: AnagramEvent): Anagram {
+  const at = new Set(e.addedAt);
   const segments: Segment[] = [];
-  let extra = 0;
-  for (const c of word) {
-    const n = left.get(c) ?? 0;
-    const isExtra = n === 0;
-    if (isExtra) extra++; else left.set(c, n - 1);
+  [...e.word].forEach((c, i) => {
+    const isExtra = at.has(i);
     const last = segments[segments.length - 1];
     if (last && last.extra === isExtra) last.text += c;
     else segments.push({ text: c, extra: isExtra });
-  }
-  return { word, extra, segments };
+  });
+  return { word: e.word, extra: e.addedAt.length, segments };
 }
 
 const collator = new Intl.Collator('ro');
@@ -90,10 +87,8 @@ export class AnagramSearchService {
     this.abort = ctrl;
     this.loading.set(true);
     try {
-      const done = environment.mockAnagrams
-        ? await this.mock(rack, ctrl.signal)
-        : await this.api.streamUrl(`${environment.anagramUrl}?${new URLSearchParams({ letters: rack })}`,
-            (w) => this.queue(w), ctrl.signal);
+      const params = new URLSearchParams({ letters: rack, limit: String(LIMIT) });
+      const done = await this.api.streamUrl(`${environment.anagramUrl}?${params}`, (w) => this.queue(w), ctrl.signal);
       if (ctrl.signal.aborted) return;
       this.flush();
       this.count.set(done.count);
@@ -116,9 +111,8 @@ export class AnagramSearchService {
   private flush() {
     if (this.frame != null) { cancelAnimationFrame(this.frame); this.frame = undefined; }
     if (!this.pending.length) return;
-    const rack = this.letters();
-    for (const w of this.pending) {
-      const a = markExtra(w, rack);
+    for (const data of this.pending) {
+      const a = toAnagram(JSON.parse(data) as AnagramEvent);
       let lo = 0, hi = this.sorted.length;
       while (lo < hi) {
         const mid = (lo + hi) >> 1;
@@ -130,16 +124,4 @@ export class AnagramSearchService {
     this.results.set([...this.sorted]);
   }
 
-  /**
-   * Stand-in for the anagram endpoint while it is being built: asks /api/words for
-   * words of the right length and keeps those that use every typed letter.
-   */
-  private async mock(rack: string, signal: AbortSignal): Promise<WordDone> {
-    const n = rack.length;
-    let count = 0;
-    const done = await this.api.stream({ pattern: `{${n}-${n + 3}}`, limit: 10000 }, (w) => {
-      if (markExtra(w, rack).extra === w.length - n) { count++; this.queue(w); }
-    }, signal);
-    return { count, truncated: done.truncated };
-  }
 }
