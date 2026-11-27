@@ -3,7 +3,7 @@
   --accent: #1f6f5c; --on-accent: #ffffff; --danger: #b3261e;
   --warn: #7a5200; --warn-bg: #fbefd2;
   --tile: #f1e2b8; --tile-text: #2b2410; --tile-edge: #d4bd82;
-  --mono: ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --mono: "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", Menlo, ui-monospace, monospace;
   --control-h: 52px;
   color-scheme: light dark;
 }
