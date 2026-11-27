@@ -44,9 +44,17 @@
       @for (s of syntax; track s.key) {
         <div class="item">
           <dt><code>{{ s.token }}</code></dt>
-          <dd>{{ t()[s.key] }}</dd>
-          @if (s.examples) {
-            <dd class="detail">
+          <dd>
+            {{ t()[s.key] }}
+            @if (s.examples) {
+              <button type="button" class="info" [class.open]="isOpen(s.key)"
+                      [attr.aria-expanded]="isOpen(s.key)" [attr.aria-controls]="'detail-' + s.key"
+                      [title]="isOpen(s.key) ? t()['less'] : t()['more']" [attr.aria-label]="isOpen(s.key) ? t()['less'] : t()['more']"
+                      (click)="toggle(s.key)">{{ isOpen(s.key) ? '×' : 'i' }}</button>
+            }
+          </dd>
+          @if (s.examples && isOpen(s.key)) {
+            <dd class="detail" [id]="'detail-' + s.key">
               <p>{{ t()[s.key + 'Detail'] }}</p>
               <ul>
                 @for (ex of s.examples; track ex; let i = $index) {

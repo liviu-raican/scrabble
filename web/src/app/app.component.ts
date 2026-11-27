@@ -49,6 +49,21 @@ export class AppComponent {
     return n === 1 ? this.t()['count1'] : this.t()['countN'].replace('{n}', String(n));
   }
 
+  /** Help entries whose detailed explanation is expanded (all collapsed at start). */
+  private open = signal<ReadonlySet<string>>(new Set());
+
+  isOpen(key: string): boolean {
+    return this.open().has(key);
+  }
+
+  toggle(key: string) {
+    this.open.update((s) => {
+      const next = new Set(s);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }
+
   onKeydown(e: KeyboardEvent) {
     // Ctrl+Enter sends; plain Enter adds a line (and switches to the multiline box).
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {

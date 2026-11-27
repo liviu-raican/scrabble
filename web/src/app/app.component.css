@@ -82,6 +82,14 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-c
 }
 .detail p { margin: 0 0 5px; }
 .detail ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; align-items: baseline; }
+.info {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; margin-left: 6px; padding: 0; vertical-align: 1px;
+  font: italic 700 12px/1 Georgia, serif; cursor: pointer;
+  border: 1.5px solid var(--accent); border-radius: 50%; background: none; color: var(--accent);
+}
+.info:hover, .info.open { background: var(--accent); color: var(--on-accent); }
+.info.open { font: 700 14px/1 system-ui, sans-serif; }
 .detail li { display: contents; }
 .detail li code { justify-self: start; }
 .detail code {
