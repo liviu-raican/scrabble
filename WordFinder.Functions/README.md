@@ -9,8 +9,8 @@ over the embedded Romanian dictionary.
 
 | Query parameter | Required | Meaning |
 | --- | --- | --- |
-| `pattern` | yes | WordFinder pattern, up to 300 characters. Case-insensitive. |
-| `letters` | no | The stones available, e.g. `CASA?`. `?` or `_` is a blank. Omit to use the full Romanian bag. |
+| `pattern` | yes | WordFinder pattern, up to 300 characters. Case-insensitive; Romanian diacritics are folded (ă, â → A, î → I, ș → S, ț → T), since the dictionary has none. |
+| `letters` | no | The stones available, e.g. `CASA?`, normalized like `pattern`. `?` or `_` is a blank. Omit to use the full Romanian bag. |
 | `minValue` | no | Minimum word value. Setting `minValue` or `maxValue` switches on the value rule, which only allows words buildable from `letters`. Without them, `letters` only affects the point-value tokens (`1`..`0`), so `pattern=*&letters=CASA` returns any word. |
 | `maxValue` | no | Maximum word value. Must be at least `minValue`. |
 | `limit` | no | Maximum words returned, 1 to 10000. Default 2000. |
