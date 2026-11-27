@@ -17,6 +17,9 @@ export interface WordResult {
   words: string[];
 }
 
+/** The service could not be reached at all (offline, DNS, CORS). */
+export class NetworkError extends Error {}
+
 @Injectable({ providedIn: 'root' })
 export class WordApiService {
   async search(q: WordQuery, signal?: AbortSignal): Promise<WordResult> {
@@ -31,12 +34,12 @@ export class WordApiService {
       res = await fetch(`${environment.apiUrl}?${params}`, { signal });
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;
-      throw new Error('Could not reach the WordFinder service. Check your connection and try again.');
+      throw new NetworkError('network');
     }
 
     const body = await res.json().catch(() => null);
     if (!res.ok) {
-      throw new Error(body?.error ?? `The service answered with HTTP ${res.status}.`);
+      throw new Error(body?.error ?? `HTTP ${res.status}`);
     }
     return body as WordResult;
   }

@@ -1,99 +1,59 @@
-<main class="page">
-  <header>
-    <h1>Word<span>Finder</span></h1>
-    <p class="lede">Search the Romanian Scrabble dictionary by pattern, by the stones on your rack, or both.</p>
-  </header>
-
-  <form class="card" (ngSubmit)="search()" autocomplete="off">
-    <label class="field wide">
-      <span>Pattern</span>
-      <input name="pattern" [ngModel]="pattern()" (ngModelChange)="pattern.set($event)"
-             placeholder="e.g. CAS*  or  {5}&(C*)" spellcheck="false" autocapitalize="characters" maxlength="300" autofocus>
-    </label>
-
-    <label class="field wide">
-      <span>Letters on your rack <em>optional, ? or _ is a blank</em></span>
-      <input name="letters" class="tiles" [ngModel]="letters()" (ngModelChange)="letters.set($event)"
-             placeholder="e.g. CASA?" spellcheck="false" autocapitalize="characters" maxlength="30">
-    </label>
-
-    <div class="row">
-      <label class="field">
-        <span>Min value</span>
-        <input type="number" name="minValue" min="0" [ngModel]="minValue()" (ngModelChange)="minValue.set($event)">
-      </label>
-      <label class="field">
-        <span>Max value</span>
-        <input type="number" name="maxValue" min="0" [ngModel]="maxValue()" (ngModelChange)="maxValue.set($event)">
-      </label>
-      <label class="field">
-        <span>Max results</span>
-        <input type="number" name="limit" min="1" max="2000" [ngModel]="limit()" (ngModelChange)="limit.set($event)">
-      </label>
-    </div>
-
-    <p class="hint">
-      @if (valueRuleActive()) {
-        Only words you can build from your letters (or the full bag, if none) are shown.
-      } @else {
-        Letters only change what the point tokens (1 … 0) mean. Set a min or max value to keep only words you can build from them.
-      }
-    </p>
-
-    <div class="actions">
-      <button type="submit" class="primary" [disabled]="loading()">
-        {{ loading() ? 'Searching…' : 'Search' }}
-      </button>
-      <button type="button" (click)="clear()">Clear</button>
-      <button type="button" class="link" (click)="showHelp.set(!showHelp())" [attr.aria-expanded]="showHelp()">
-        {{ showHelp() ? 'Hide' : 'Show' }} pattern syntax
-      </button>
-    </div>
-  </form>
-
-  @if (showHelp()) {
-    <section class="card help">
-      <h2>Pattern syntax</h2>
-      <table>
-        <tbody>
-          @for (row of syntax; track row.token) {
-            <tr>
-              <td><code>{{ row.token }}</code></td>
-              <td>{{ row.meaning }}</td>
-              <td>
-                @if (row.example) {
-                  <button type="button" class="example" (click)="useExample(row.example)">{{ row.example }}</button>
-                }
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-      <p class="hint">Click an example to try it.</p>
-    </section>
-  }
-
-  @if (error()) {
-    <div class="card error" role="alert">{{ error() }}</div>
-  }
-
-  @if (result(); as r) {
-    <section class="results" aria-live="polite">
-      <div class="summary">
-        <strong>{{ r.count }}</strong> {{ r.count === 1 ? 'word' : 'words' }}
-        @if (r.truncated) {
-          <span class="badge">more exist, raise Max results or narrow the pattern</span>
+<div class="layout">
+  <main class="main">
+    <div class="top">
+      <h1>{{ t()['title'] }}</h1>
+      <nav class="langs" aria-label="Language">
+        @for (l of langs; track l.code) {
+          <button type="button" [class.active]="lang() === l.code" [attr.aria-pressed]="lang() === l.code"
+                  (click)="lang.set(l.code)">{{ l.label }}</button>
         }
-      </div>
-      @if (r.words.length) {
-        <ul class="words">
-          @for (w of r.words; track w) {
-            <li>{{ w }}</li>
-          }
-        </ul>
+      </nav>
+    </div>
+
+    <div class="query">
+      <textarea class="pattern" [class.multi]="multiline()"
+                [rows]="multiline() ? 8 : 1" [attr.wrap]="multiline() ? 'soft' : 'off'"
+                [value]="pattern()" (input)="pattern.set($any($event.target).value)"
+                (keydown)="onKeydown($event)"
+                [placeholder]="t()['placeholder']" [attr.aria-label]="t()['placeholder']"
+                spellcheck="false" autocomplete="off" autocapitalize="characters" autofocus></textarea>
+      <button type="button" class="send" [disabled]="!canSearch() || loading()" (click)="search()">
+        {{ loading() ? t()['searching'] : t()['search'] }}
+      </button>
+    </div>
+
+    <div class="status" aria-live="polite">
+      @if (error()) {
+        <span class="error" role="alert">{{ error() }}</span>
+      } @else if (count() !== null) {
+        <strong>{{ countLabel(count()!) }}</strong>
+        @if (count() === 0) { <span>{{ t()['none'] }}</span> }
+        @if (truncated()) { <span class="warn">{{ t()['truncated'] }}</span> }
       } @else {
-        <p class="empty">No words match.</p>
+        <span>&nbsp;</span>
       }
-    </section>
-  }
-</main>
+    </div>
+
+    <textarea class="results" readonly [value]="resultsText()" [attr.aria-label]="t()['results']"></textarea>
+  </main>
+
+  <aside class="help">
+    <h2>{{ t()['helpTitle'] }}</h2>
+    <dl>
+      @for (s of syntax; track s.key) {
+        <div class="item">
+          <dt><code>{{ s.token }}</code></dt>
+          <dd>
+            {{ t()[s.key] }}
+            @if (s.example) {
+              <span class="ex">{{ t()['example'] }}
+                <button type="button" (click)="useExample(s.example)">{{ s.example }}</button>
+              </span>
+            }
+          </dd>
+        </div>
+      }
+    </dl>
+    <p class="note">{{ t()['helpIntro'] }}</p>
+  </aside>
+</div>
