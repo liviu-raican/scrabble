@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
@@ -26,18 +25,28 @@ public sealed class AnagramsFunction(ILogger<AnagramsFunction> logger)
         {
             AnagramQuery.Request parsed = AnagramQuery.Parse(query["letters"], query["maxAdded"], query["limit"]);
 
-            bool truncated = false;
-            Stopwatch stopwatch = Stopwatch.StartNew();
-            foreach (AnagramQuery.Anagram anagram in AnagramQuery.Search(parsed))
-            {
-                if (count == parsed.Limit || stopwatch.Elapsed > WordsFunction.TimeBudget)
-                {
-                    truncated = true;
-                    break;
-                }
+            // The search stops when the client disconnects or the time budget runs out, even between matches.
+            using CancellationTokenSource budget = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+            budget.CancelAfter(WordsFunction.TimeBudget);
 
-                await ServerSentEvents.SendJson(response, "word", anagram, aborted);
-                count++;
+            bool truncated = false;
+            try
+            {
+                foreach (AnagramQuery.Anagram anagram in AnagramQuery.Search(parsed, budget.Token))
+                {
+                    if (count == parsed.Limit)
+                    {
+                        truncated = true;
+                        break;
+                    }
+
+                    await ServerSentEvents.SendJson(response, "word", anagram, aborted);
+                    count++;
+                }
+            }
+            catch (OperationCanceledException) when (!aborted.IsCancellationRequested)
+            {
+                truncated = true; // Time budget used up.
             }
 
             await ServerSentEvents.SendJson(response, "done", new { count, truncated }, aborted);

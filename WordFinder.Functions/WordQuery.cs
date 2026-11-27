@@ -51,12 +51,12 @@ public static class WordQuery
     /// Validates the request eagerly (throwing <see cref="BadRequestException"/>), then returns the words lazily,
     /// in the order WordFinder yields them. Errors raised mid-search also surface as <see cref="BadRequestException"/>.
     /// </summary>
-    public static IEnumerable<string> Search(Request request)
+    public static IEnumerable<string> Search(Request request, CancellationToken cancellationToken = default)
     {
         PlayingBag bag = CreateBag(request.Letters);
         uint? range = request.MaxValue is null ? null : request.MaxValue - request.MinValue;
 
-        IEnumerator<string> enumerator = Wrap(() => Finder.FindWords(request.Pattern, bag, request.MinValue, range).GetEnumerator());
+        IEnumerator<string> enumerator = Wrap(() => Finder.FindWords(request.Pattern, bag, request.MinValue, range, cancellationToken).GetEnumerator());
         return Enumerate(enumerator);
     }
 

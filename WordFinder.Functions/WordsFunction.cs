@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
@@ -29,18 +28,28 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
             WordQuery.Request parsed = WordQuery.Parse(
                 query["pattern"], query["letters"], query["minValue"], query["maxValue"], query["limit"]);
 
-            bool truncated = false;
-            Stopwatch stopwatch = Stopwatch.StartNew();
-            foreach (string word in WordQuery.Search(parsed))
-            {
-                if (count == parsed.Limit || stopwatch.Elapsed > TimeBudget)
-                {
-                    truncated = true;
-                    break;
-                }
+            // The search stops when the client disconnects or the time budget runs out, even between matches.
+            using CancellationTokenSource budget = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+            budget.CancelAfter(TimeBudget);
 
-                await ServerSentEvents.Send(response, "word", word, aborted);
-                count++;
+            bool truncated = false;
+            try
+            {
+                foreach (string word in WordQuery.Search(parsed, budget.Token))
+                {
+                    if (count == parsed.Limit)
+                    {
+                        truncated = true;
+                        break;
+                    }
+
+                    await ServerSentEvents.Send(response, "word", word, aborted);
+                    count++;
+                }
+            }
+            catch (OperationCanceledException) when (!aborted.IsCancellationRequested)
+            {
+                truncated = true; // Time budget used up.
             }
 
             await ServerSentEvents.SendJson(response, "done", new { count, truncated }, aborted);

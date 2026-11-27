@@ -51,13 +51,13 @@ public static class AnagramQuery
     }
 
     /// <summary>Returns the anagrams lazily, in the order the dictionary traversal yields them (roughly alphabetical).</summary>
-    public static IEnumerable<Anagram> Search(Request request)
+    public static IEnumerable<Anagram> Search(Request request, CancellationToken cancellationToken = default)
     {
         AllRule rule = new(
             new MandatoryLettersRule(request.Letters),
             new LengthRule((uint)request.Letters.Length, (uint)request.MaxAdded));
 
-        return RomanianGame.Dictionary.FindWords(rule).Select(word => Describe(word, request.Letters));
+        return RomanianGame.Dictionary.FindWords(rule, cancellationToken).Select(word => Describe(word, request.Letters));
     }
 
     /// <summary>

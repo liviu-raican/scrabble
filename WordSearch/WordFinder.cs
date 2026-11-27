@@ -10,12 +10,12 @@ public sealed class WordFinder(DawgxDictionary dictionary)
 {
     private readonly DawgxDictionary dictionary = dictionary ?? throw new ArgumentNullException(nameof(dictionary));
 
-    public IEnumerable<string> FindWords(string pattern, PlayingBag playingBag, uint minValue = 0, uint? maxValueRange = null)
+    public IEnumerable<string> FindWords(string pattern, PlayingBag playingBag, uint minValue = 0, uint? maxValueRange = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pattern);
         ArgumentNullException.ThrowIfNull(playingBag);
 
-        return dictionary.FindWords(CreateRule(pattern, playingBag, minValue, maxValueRange));
+        return dictionary.FindWords(CreateRule(pattern, playingBag, minValue, maxValueRange), cancellationToken);
     }
 
     private IRule CreateRule(string pattern, PlayingBag playingBag, uint minValue, uint? maxValueRange)

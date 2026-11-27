@@ -77,7 +77,11 @@ namespace Dictionary
             return FindWords(new StringRule(word)).Any();
         }
 
-        public IEnumerable<string> FindWords(IRule rule)
+        /// <summary>
+        /// Lazily yields the words matching <paramref name="rule"/>. The traversal checks <paramref name="cancellationToken"/>
+        /// at every step, so cancelling stops it even while no word is being found.
+        /// </summary>
+        public IEnumerable<string> FindWords(IRule rule, CancellationToken cancellationToken = default)
         {
             if (rule.StartingState == null)
             {
@@ -93,6 +97,8 @@ namespace Dictionary
             bool moveIn = true;
             do
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 letter = moveIn ? traverser.MoveIn() : traverser.MoveSide();
 
                 if (letter == null)
