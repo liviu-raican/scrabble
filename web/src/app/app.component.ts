@@ -57,9 +57,6 @@ export class AppComponent {
     }
   }
 
-  useExample(example: string) {
-    this.pattern.set(example);
-  }
 
   async search() {
     // A new search cancels any stream still running and always empties the results.

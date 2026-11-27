@@ -8,9 +8,12 @@ export const LANGS: { code: Lang; label: string }[] = [
 
 export interface SyntaxItem {
   token: string;
-  /** Only atoms longer than one character get an example. */
-  example?: string;
   key: string;
+  /**
+   * Patterns shown under the entry. Each one is explained by the text
+   * `${key}Ex${index + 1}`; the entry also gets a `${key}Detail` paragraph.
+   */
+  examples?: string[];
 }
 
 export const SYNTAX: SyntaxItem[] = [
@@ -20,17 +23,17 @@ export const SYNTAX: SyntaxItem[] = [
   { token: '/', key: 'vowel' },
   { token: '\\', key: 'consonant' },
   { token: '1 … 9, 0', key: 'points' },
-  { token: '5+', key: 'pointsMin', example: '*8+*' },
-  { token: '5-', key: 'pointsMax', example: '1-1-1-' },
-  { token: '{n}', key: 'len', example: '{5}' },
-  { token: '{n-m}', key: 'lenRange', example: '{4-6}' },
-  { token: '{n-}', key: 'lenMin', example: '{7-}' },
-  { token: '{-m}', key: 'lenMax', example: '{-3}' },
+  { token: '5+', key: 'pointsMin' },
+  { token: '5-', key: 'pointsMax' },
+  { token: '{n}', key: 'len' },
+  { token: '{n-m}', key: 'lenRange' },
+  { token: '{n-}', key: 'lenMin' },
+  { token: '{-m}', key: 'lenMax' },
   { token: '#', key: 'word' },
-  { token: '[x]', key: 'optional', example: 'CAS[A]' },
-  { token: '(x)', key: 'group', example: '(MA|PA)*' },
-  { token: '&', key: 'and' },
-  { token: '|', key: 'or' },
+  { token: '[x]', key: 'optional', examples: ['[RE]FACE', 'CAS[A]'] },
+  { token: '(x)', key: 'group', examples: ['{5}&(C*)', '(C?)|(P?)'] },
+  { token: '&', key: 'and', examples: ['{5}&(C*)&(*A)', '{5}&C*'] },
+  { token: '|', key: 'or', examples: ['(C?)|(P?)|(M?)', 'C?|P?'] },
 ];
 
 type Dict = Record<string, string>;
@@ -49,7 +52,6 @@ export const TEXT: Record<Lang, Dict> = {
     network: 'Serviciul nu poate fi contactat. Verifică conexiunea și încearcă din nou.',
     helpTitle: 'Ce poți scrie',
     helpIntro: 'Spațiile și rândurile noi sunt ignorate.',
-    example: 'ex.',
     literal: 'exact aceste litere',
     any: 'orice literă',
     run: 'orice șir de litere, inclusiv niciuna',
@@ -63,10 +65,22 @@ export const TEXT: Record<Lang, Dict> = {
     lenMin: 'cuvânt de cel puțin n litere',
     lenMax: 'cuvânt de cel mult m litere',
     word: 'un cuvânt din dicționar',
-    optional: 'x poate lipsi',
-    group: 'grupează x',
+    optional: 'tot ce e între paranteze drepte este opțional',
+    optionalDetail: 'Conținutul poate apărea o dată sau poate lipsi cu totul.',
+    optionalEx1: 'FACE și REFACE',
+    optionalEx2: 'CAS și CASA',
+    group: 'grupează x într-un singur atom',
+    groupDetail: 'Tot ce e între paranteze rotunde se comportă ca un singur atom, așa că & și | se aplică întregului grup.',
+    groupEx1: 'cuvinte de 5 litere care încep cu C',
+    groupEx2: 'cuvinte de 2 litere care încep cu C sau P',
     and: 'ambele părți trebuie să se potrivească',
+    andDetail: 'Poți înlănțui oricâte: a&b&c. & leagă doar atomul imediat din stânga cu cel imediat din dreapta, așa că pune părțile mai lungi între paranteze.',
+    andEx1: '5 litere, începe cu C și se termină cu A (CABLA, CABRA…)',
+    andEx2: 'nimic: {5} se aplică doar lui C, care are o singură literă',
     or: 'oricare parte se poate potrivi',
+    orDetail: 'Poți înlănțui oricâte: a|b|c. | alege doar între atomul imediat din stânga și cel imediat din dreapta, așa că pune părțile mai lungi între paranteze. Un șir de litere simple, ca MA, contează ca un singur atom.',
+    orEx1: 'cuvinte de 2 litere care încep cu C, P sau M',
+    orEx2: 'C, apoi ? sau P, apoi ?: cuvinte de 3 litere care încep cu C',
   },
   fr: {
     title: 'Recherche de mots',
@@ -81,7 +95,6 @@ export const TEXT: Record<Lang, Dict> = {
     network: 'Le service est injoignable. Vérifie ta connexion et réessaie.',
     helpTitle: 'Ce que tu peux saisir',
     helpIntro: 'Les espaces et les retours à la ligne sont ignorés.',
-    example: 'ex.',
     literal: 'exactement ces lettres',
     any: 'une lettre quelconque',
     run: 'une suite de lettres quelconque, même vide',
@@ -95,10 +108,22 @@ export const TEXT: Record<Lang, Dict> = {
     lenMin: 'mot d’au moins n lettres',
     lenMax: 'mot d’au plus m lettres',
     word: 'un mot du dictionnaire',
-    optional: 'x est facultatif',
-    group: 'regroupe x',
+    optional: 'tout ce qui est entre crochets est facultatif',
+    optionalDetail: 'Le contenu peut apparaître une fois ou être absent.',
+    optionalEx1: 'FACE et REFACE',
+    optionalEx2: 'CAS et CASA',
+    group: 'regroupe x en un seul atome',
+    groupDetail: 'Tout ce qui est entre parenthèses se comporte comme un seul atome, donc & et | s’appliquent au groupe entier.',
+    groupEx1: 'mots de 5 lettres commençant par C',
+    groupEx2: 'mots de 2 lettres commençant par C ou P',
     and: 'les deux côtés doivent correspondre',
+    andDetail: 'Tu peux en enchaîner autant que tu veux : a&b&c. & ne lie que l’atome juste à gauche et celui juste à droite, donc mets les parties plus longues entre parenthèses.',
+    andEx1: '5 lettres, commence par C et finit par A (CABLA, CABRA…)',
+    andEx2: 'rien : {5} ne s’applique qu’à C, qui n’a qu’une lettre',
     or: 'l’un ou l’autre côté peut correspondre',
+    orDetail: 'Tu peux en enchaîner autant que tu veux : a|b|c. | ne choisit qu’entre l’atome juste à gauche et celui juste à droite, donc mets les parties plus longues entre parenthèses. Une suite de lettres simples, comme MA, compte comme un seul atome.',
+    orEx1: 'mots de 2 lettres commençant par C, P ou M',
+    orEx2: 'C, puis ? ou P, puis ? : mots de 3 lettres commençant par C',
   },
   en: {
     title: 'Word search',
@@ -113,7 +138,6 @@ export const TEXT: Record<Lang, Dict> = {
     network: 'Could not reach the service. Check your connection and try again.',
     helpTitle: 'What you can enter',
     helpIntro: 'Spaces and line breaks are ignored.',
-    example: 'e.g.',
     literal: 'exactly these letters',
     any: 'any one letter',
     run: 'any run of letters, including none',
@@ -127,9 +151,21 @@ export const TEXT: Record<Lang, Dict> = {
     lenMin: 'word of at least n letters',
     lenMax: 'word of at most m letters',
     word: 'a dictionary word',
-    optional: 'x is optional',
-    group: 'groups x',
+    optional: 'whatever is inside the square brackets is optional',
+    optionalDetail: 'The contents can appear once or be left out entirely.',
+    optionalEx1: 'FACE and REFACE',
+    optionalEx2: 'CAS and CASA',
+    group: 'groups x into a single atom',
+    groupDetail: 'Everything inside round brackets acts as one atom, so & and | apply to the whole group.',
+    groupEx1: '5-letter words starting with C',
+    groupEx2: '2-letter words starting with C or P',
     and: 'both sides must match',
+    andDetail: 'You can chain as many as you like: a&b&c. & only joins the atom right before it with the atom right after it, so put longer parts in round brackets.',
+    andEx1: '5 letters, starts with C and ends with A (CABLA, CABRA…)',
+    andEx2: 'nothing: {5} only applies to C, which is one letter long',
     or: 'either side may match',
+    orDetail: 'You can chain as many as you like: a|b|c. | only chooses between the atom right before it and the atom right after it, so put longer parts in round brackets. A run of plain letters, like MA, counts as one atom.',
+    orEx1: '2-letter words starting with C, P or M',
+    orEx2: 'C, then ? or P, then ?: 3-letter words starting with C',
   },
 };

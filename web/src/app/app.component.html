@@ -44,14 +44,17 @@
       @for (s of syntax; track s.key) {
         <div class="item">
           <dt><code>{{ s.token }}</code></dt>
-          <dd>
-            {{ t()[s.key] }}
-            @if (s.example) {
-              <span class="ex">{{ t()['example'] }}
-                <button type="button" (click)="useExample(s.example)">{{ s.example }}</button>
-              </span>
-            }
-          </dd>
+          <dd>{{ t()[s.key] }}</dd>
+          @if (s.examples) {
+            <dd class="detail">
+              <p>{{ t()[s.key + 'Detail'] }}</p>
+              <ul>
+                @for (ex of s.examples; track ex; let i = $index) {
+                  <li><code>{{ ex }}</code><span>{{ t()[s.key + 'Ex' + (i + 1)] }}</span></li>
+                }
+              </ul>
+            </dd>
+          }
         </div>
       }
     </dl>
