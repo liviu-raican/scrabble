@@ -1,0 +1,7 @@
+{
+  "/api": {
+    "target": "https://liviu-wordfinder.azurewebsites.net",
+    "secure": true,
+    "changeOrigin": true
+  }
+}
