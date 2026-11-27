@@ -31,10 +31,14 @@ export class WordApiService {
     if (q.minValue != null) params.set('minValue', String(q.minValue));
     if (q.maxValue != null) params.set('maxValue', String(q.maxValue));
     if (q.limit != null) params.set('limit', String(q.limit));
+    return this.streamUrl(`${environment.apiUrl}?${params}`, onWord, signal);
+  }
 
+  /** Streams any endpoint that speaks the word/done/error SSE format. */
+  async streamUrl(url: string, onWord: (word: string) => void, signal?: AbortSignal): Promise<WordDone> {
     let res: Response;
     try {
-      res = await fetch(`${environment.apiUrl}?${params}`, {
+      res = await fetch(url, {
         signal,
         headers: { Accept: 'text/event-stream' },
       });

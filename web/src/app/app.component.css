@@ -23,14 +23,23 @@ h1 { margin: 0; font-size: 1.8rem; font-weight: 700; }
 }
 .langs button.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
+/* Tabs */
+.tabs { display: flex; gap: 4px; margin: -6px 0 16px; border-bottom: 1px solid var(--border); }
+.tabs button {
+  font: inherit; font-size: 1rem; font-weight: 600; padding: 8px 16px; margin-bottom: -1px; cursor: pointer;
+  border: none; border-bottom: 3px solid transparent; background: none; color: var(--muted);
+}
+.tabs button:hover { color: var(--text); }
+.tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+
 /* Pattern box and send button */
 .query { display: flex; gap: 10px; align-items: flex-start; }
 
-textarea {
+textarea, input.pattern, .results {
   font: inherit; color: var(--text); background: var(--surface);
   border: 1px solid var(--border); border-radius: 8px; box-sizing: border-box;
 }
-textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+textarea:focus, input.pattern:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
 
 .pattern {
   flex: 1; min-width: 0;
@@ -61,6 +70,10 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-c
   font-family: var(--mono); font-size: 1.3rem; line-height: 1.6;
   resize: none; overflow-y: auto;
 }
+
+/* Like the textarea: fill the free space, never grow with the word list. */
+.anagrams { contain: size; }
+.anagrams .extra { color: var(--extra); font-weight: 700; }
 
 /* Instructions */
 .help {
@@ -96,6 +109,8 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-c
   font-family: var(--mono); font-weight: 600; color: var(--accent);
   background: var(--bg); padding: 0 5px; border-radius: 4px; white-space: nowrap;
 }
+.help.simple { padding: 22px 24px; }
+.help.simple p { margin: 0; font-size: 1.1rem; line-height: 1.5; }
 .note { margin: 14px 0 0; font-size: 0.85rem; color: var(--muted); }
 
 @media (max-width: 900px) {

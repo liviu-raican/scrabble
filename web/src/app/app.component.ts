@@ -1,7 +1,9 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { WordApiService, NetworkError } from './word-api.service';
 import { Lang, LANGS, SYNTAX, TEXT } from './i18n';
+import { AnagramSearchService, normalizeLetters } from './anagram-search.service';
 
+type Tab = 'pattern' | 'anagram';
 const LANG_KEY = 'wordfinder.lang';
 const RESULT_LIMIT = 1000;
 
@@ -17,6 +19,9 @@ export class AppComponent {
   readonly syntax = SYNTAX;
   lang = signal<Lang>(this.loadLang());
   t = computed(() => TEXT[this.lang()]);
+
+  readonly anagrams = inject(AnagramSearchService);
+  tab = signal<Tab>(location.hash === '#anagrame' ? 'anagram' : 'pattern');
 
   pattern = signal('');
   /** The API ignores nothing, so all whitespace is stripped before sending. */
@@ -74,6 +79,28 @@ export class AppComponent {
       el.setSelectionRange(Math.min(selectionStart, upper.length), Math.min(selectionEnd, upper.length), selectionDirection);
     }
     this.pattern.set(upper);
+  }
+
+  selectTab(tab: Tab) {
+    this.tab.set(tab);
+    history.replaceState(null, '', tab === 'anagram' ? '#anagrame' : location.pathname + location.search);
+  }
+
+  /** Anagram box: capitals and letters only, searched as you type. */
+  onLettersInput(el: HTMLInputElement) {
+    const caret = el.selectionStart ?? el.value.length;
+    const clean = normalizeLetters(el.value);
+    if (clean !== el.value) {
+      const pos = normalizeLetters(el.value.slice(0, caret)).length;
+      el.value = clean;
+      el.setSelectionRange(pos, pos);
+    }
+    this.anagrams.setLetters(clean);
+  }
+
+  anagramError(): string | null {
+    const e = this.anagrams.error();
+    return e === 'network' ? this.t()['network'] : e;
   }
 
   onKeydown(e: KeyboardEvent) {

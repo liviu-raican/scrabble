@@ -10,62 +10,105 @@
       </nav>
     </div>
 
-    <div class="query">
-      <textarea class="pattern" [class.multi]="multiline()"
-                [rows]="multiline() ? 8 : 1" [attr.wrap]="multiline() ? 'soft' : 'off'"
-                [value]="pattern()" (input)="onInput($any($event.target))"
-                (keydown)="onKeydown($event)"
-                [placeholder]="t()['placeholder']" [attr.aria-label]="t()['placeholder']"
-                spellcheck="false" autocomplete="off" autocapitalize="characters" autofocus></textarea>
-      <button type="button" class="send" [disabled]="!canSearch()" (click)="search()">{{ t()['search'] }}</button>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" [class.active]="tab() === 'pattern'" [attr.aria-selected]="tab() === 'pattern'"
+              (click)="selectTab('pattern')">{{ t()['tabPattern'] }}</button>
+      <button type="button" role="tab" [class.active]="tab() === 'anagram'" [attr.aria-selected]="tab() === 'anagram'"
+              (click)="selectTab('anagram')">{{ t()['tabAnagram'] }}</button>
     </div>
 
-    <div class="status" aria-live="polite">
-      @if (error()) {
-        <span class="error" role="alert">{{ error() }}</span>
-      } @else if (loading()) {
-        <strong>{{ countLabel(received()) }}</strong>
-        <span>{{ t()['searching'] }}</span>
-      } @else if (count() !== null) {
-        <strong>{{ countLabel(count()!) }}</strong>
-        @if (count() === 0) { <span>{{ t()['none'] }}</span> }
-        @if (truncated()) { <span class="warn">{{ t()['truncated'] }}</span> }
-      } @else {
-        <span>&nbsp;</span>
-      }
-    </div>
+    @if (tab() === 'pattern') {
+      <div class="query">
+        <textarea class="pattern" [class.multi]="multiline()"
+                  [rows]="multiline() ? 8 : 1" [attr.wrap]="multiline() ? 'soft' : 'off'"
+                  [value]="pattern()" (input)="onInput($any($event.target))"
+                  (keydown)="onKeydown($event)"
+                  [placeholder]="t()['placeholder']" [attr.aria-label]="t()['placeholder']"
+                  spellcheck="false" autocomplete="off" autocapitalize="characters" autofocus></textarea>
+        <button type="button" class="send" [disabled]="!canSearch()" (click)="search()">{{ t()['search'] }}</button>
+      </div>
 
-    <textarea class="results" readonly [value]="resultsText()" [attr.aria-label]="t()['results']"></textarea>
+      <div class="status" aria-live="polite">
+        @if (error()) {
+          <span class="error" role="alert">{{ error() }}</span>
+        } @else if (loading()) {
+          <strong>{{ countLabel(received()) }}</strong>
+          <span>{{ t()['searching'] }}</span>
+        } @else if (count() !== null) {
+          <strong>{{ countLabel(count()!) }}</strong>
+          @if (count() === 0) { <span>{{ t()['none'] }}</span> }
+          @if (truncated()) { <span class="warn">{{ t()['truncated'] }}</span> }
+        } @else {
+          <span>&nbsp;</span>
+        }
+      </div>
+
+      <textarea class="results" readonly [value]="resultsText()" [attr.aria-label]="t()['results']"></textarea>
+    } @else {
+      <div class="query">
+        <input class="pattern letters" [value]="anagrams.letters()" (input)="onLettersInput($any($event.target))"
+               (keydown.enter)="$event.preventDefault()"
+               [placeholder]="t()['anagramPlaceholder']" [attr.aria-label]="t()['anagramPlaceholder']"
+               spellcheck="false" autocomplete="off" autocapitalize="characters" autofocus>
+      </div>
+
+      <div class="status" aria-live="polite">
+        @if (anagramError()) {
+          <span class="error" role="alert">{{ anagramError() }}</span>
+        } @else if (anagrams.loading()) {
+          <strong>{{ countLabel(anagrams.results().length) }}</strong>
+          <span>{{ t()['searching'] }}</span>
+        } @else if (anagrams.count() !== null) {
+          <strong>{{ countLabel(anagrams.count()!) }}</strong>
+          @if (anagrams.count() === 0) { <span>{{ t()['none'] }}</span> }
+          @if (anagrams.truncated()) { <span class="warn">{{ t()['truncatedAnagram'] }}</span> }
+        } @else {
+          <span>&nbsp;</span>
+        }
+      </div>
+
+      <div class="results anagrams" role="list" [attr.aria-label]="t()['results']">
+        @for (a of anagrams.results(); track a.word) {
+          <div role="listitem">@for (s of a.segments; track $index) {<span [class.extra]="s.extra">{{ s.text }}</span>}</div>
+        }
+      </div>
+    }
   </main>
 
-  <aside class="help">
-    <h2>{{ t()['helpTitle'] }}</h2>
-    <dl>
-      @for (s of syntax; track s.key) {
-        <div class="item">
-          <dt><code>{{ s.token }}</code></dt>
-          <dd>
-            {{ t()[s.key] }}
-            @if (s.examples) {
-              <button type="button" class="info" [class.open]="isOpen(s.key)"
-                      [attr.aria-expanded]="isOpen(s.key)" [attr.aria-controls]="'detail-' + s.key"
-                      [title]="isOpen(s.key) ? t()['less'] : t()['more']" [attr.aria-label]="isOpen(s.key) ? t()['less'] : t()['more']"
-                      (click)="toggle(s.key)">{{ isOpen(s.key) ? '×' : 'i' }}</button>
-            }
-          </dd>
-          @if (s.examples && isOpen(s.key)) {
-            <dd class="detail" [id]="'detail-' + s.key">
-              <p>{{ t()[s.key + 'Detail'] }}</p>
-              <ul>
-                @for (ex of s.examples; track ex; let i = $index) {
-                  <li><code>{{ ex }}</code><span>{{ t()[s.key + 'Ex' + (i + 1)] }}</span></li>
-                }
-              </ul>
+  @if (tab() === 'pattern') {
+    <aside class="help">
+      <h2>{{ t()['helpTitle'] }}</h2>
+      <dl>
+        @for (s of syntax; track s.key) {
+          <div class="item">
+            <dt><code>{{ s.token }}</code></dt>
+            <dd>
+              {{ t()[s.key] }}
+              @if (s.examples) {
+                <button type="button" class="info" [class.open]="isOpen(s.key)"
+                        [attr.aria-expanded]="isOpen(s.key)" [attr.aria-controls]="'detail-' + s.key"
+                        [title]="isOpen(s.key) ? t()['less'] : t()['more']" [attr.aria-label]="isOpen(s.key) ? t()['less'] : t()['more']"
+                        (click)="toggle(s.key)">{{ isOpen(s.key) ? '×' : 'i' }}</button>
+              }
             </dd>
-          }
-        </div>
-      }
-    </dl>
-    <p class="note">{{ t()['helpIntro'] }}</p>
-  </aside>
+            @if (s.examples && isOpen(s.key)) {
+              <dd class="detail" [id]="'detail-' + s.key">
+                <p>{{ t()[s.key + 'Detail'] }}</p>
+                <ul>
+                  @for (ex of s.examples; track ex; let i = $index) {
+                    <li><code>{{ ex }}</code><span>{{ t()[s.key + 'Ex' + (i + 1)] }}</span></li>
+                  }
+                </ul>
+              </dd>
+            }
+          </div>
+        }
+      </dl>
+      <p class="note">{{ t()['helpIntro'] }}</p>
+    </aside>
+  } @else {
+    <aside class="help simple">
+      <p>{{ t()['anagramHelp'] }}</p>
+    </aside>
+  }
 </div>
