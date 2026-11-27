@@ -12,8 +12,7 @@ namespace Scrabble.Game
         private uint jokers;
 
         public LetterBag FullBag => fullBag;
-        public uint TotalStones { get;
-            private set; }
+        public uint TotalStones { get; private set; }
         public uint TotalValue { get; private set; }
         public ImmutableSortedDictionary<uint, uint> StoneCountByValue => stoneCountByValueBuilder.ToImmutable();
 
@@ -31,26 +30,48 @@ namespace Scrabble.Game
             TotalValue = fullBag.Letters.Count > 0 ? (uint)fullBag.Letters.Sum(l => l.Value.Count * l.Value.Value) : 0;
         }
 
-        public PlayingBag(LetterBag fullBag, IEnumerable<char?> subset)
+        public PlayingBag(LetterBag fullBag, List<char?> startingStones)
         {
             this.fullBag = fullBag;
 
-            letters = subset.OfType<char>().GroupBy(c => c).ToDictionary(g => g.Key, g => (uint)g.Count());
-            jokers = (uint)subset.Count(c => c == null);
-
-            if (jokers > fullBag.Jokers || letters.Any(entry => !fullBag.Letters.TryGetValue(entry.Key, out LetterDefinition? bagCount) || bagCount.Count < entry.Value))
+            jokers = (uint)startingStones.Count(c => c is null);
+            var letterMap = jokers > fullBag.Jokers ? null : startingStones.OfType<char>().GroupBy(c => c).ToDictionary(g => g.Key, g => (fullBag.Letters.TryGetValue(g.Key, out LetterDefinition? definition) ? definition : null, g.Count()));
+            if (letterMap == null || letterMap.Any(entry => entry.Value.Item1 == null || entry.Value.Item1.Count < entry.Value.Item2))
             {
                 throw new Exception("Stones not available in this bag");
             }
 
-            stoneCountByValueBuilder = letters
-                .Select(entry => new KeyValuePair<char?, uint>(entry.Key, entry.Value))
-                .Append(new(null, jokers))
-                .GroupBy(entry => entry.Key == null ? 0 : fullBag.Letters[(char)entry.Key].Value)
-                .ToImmutableSortedDictionary(g => g.Key, g => (uint)g.Sum(entry => entry.Value)).ToBuilder();
+            letters = letterMap.ToDictionary(g => g.Key, g => (uint)g.Value.Item2);
 
-            TotalStones = (uint)subset.Count();
-            TotalValue = (uint)letters.Sum(entry => fullBag.Letters[entry.Key].Value * entry.Value);
+            stoneCountByValueBuilder = letterMap
+                .GroupBy(entry => entry.Value.Item1!.Value, entry => entry.Value.Item2)
+                .ToImmutableSortedDictionary(g => g.Key, g => (uint)g.Sum()).ToBuilder();
+            stoneCountByValueBuilder.Add(0, jokers);
+
+            TotalStones = (uint)startingStones.Count;
+            TotalValue = (uint)stoneCountByValueBuilder.Sum(entry => entry.Key * entry.Value);
+        }
+
+        public PlayingBag(LetterBag fullBag, HashSet<char?> startingLetters)
+        {
+            this.fullBag = fullBag;
+
+            jokers = startingLetters.Contains(null) ? 1 : 0u;
+            var letterMap = jokers > fullBag.Jokers ? null : startingLetters.OfType<char>().ToDictionary(c => c, c => fullBag.Letters.TryGetValue(c, out LetterDefinition? definition) ? definition : null);
+            if (letterMap == null || letterMap.Any(entry => entry.Value is null))
+            {
+                throw new Exception("Stones not available in this bag");
+            }
+
+            letters = letterMap.ToDictionary(entry => entry.Key, entry => entry.Value!.Count);
+
+            stoneCountByValueBuilder = letterMap
+                .GroupBy(entry => entry.Value!.Value, entry => entry.Value!.Count)
+                .ToImmutableSortedDictionary(g => g.Key, g => (uint)g.Sum(g => g)).ToBuilder();
+            stoneCountByValueBuilder.Add(0, jokers);
+
+            TotalStones = (uint)letterMap.Sum(entry => entry.Value!.Count);
+            TotalValue = (uint)stoneCountByValueBuilder.Sum(entry => entry.Key * entry.Value);
         }
 
         public PlayingBag(PlayingBag bagToClone)
@@ -118,7 +139,7 @@ namespace Scrabble.Game
             {
                 if (letters.TryGetValue((char)letter, out uint count) && count > 0)
                 {
-                    RemoveLetter((char)letter);
+                    RemoveLetter((char)letter, count);
 
                     return true;
                 }
@@ -151,7 +172,7 @@ namespace Scrabble.Game
                 uint count = jokers;
                 var letterEntry = letters.First(entry => (count += entry.Value) > stoneIndex);
 
-                RemoveLetter(letterEntry.Key);
+                RemoveLetter(letterEntry.Key, letterEntry.Value);
                 extracted.Add(letterEntry.Key);
             }
 
@@ -200,18 +221,43 @@ namespace Scrabble.Game
             return true;
         }
 
-        private void RemoveLetter(char letter)
+        public void EliminateLetters(HashSet<char?> lettersToEliminate)
+        {
+            foreach (char? letter in lettersToEliminate)
+            {
+                if (letter is null)
+                {
+                    stoneCountByValueBuilder.Remove(0);
+                    TotalStones -= jokers;
+                    jokers = 0;
+                }
+                else
+                {
+                    if (letters.TryGetValue((char)letter, out uint letterCount))
+                    {
+                        TotalStones -= letterCount;
+                        letters.Remove((char)letter);
+
+                        uint value = fullBag.Letters[(char)letter].Value;
+                        TotalValue -= value * letterCount;
+                        stoneCountByValueBuilder.Remove(value);
+                    }
+                }
+                
+            }
+        }
+
+        private void RemoveLetter(char letter, uint knownCount)
         {
             TotalStones--;
 
-            uint letterCount = letters[letter];
-            if (letterCount == 1)
+            if (knownCount == 1)
             {
                 letters.Remove(letter);
             }
             else
             {
-                letters[letter] = letterCount - 1;
+                letters[letter] = knownCount - 1;
             }
 
             uint value = fullBag.Letters[letter].Value;

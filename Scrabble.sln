@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Dictionary", "Dictionary\Di
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WordListCompressor", "WordListCompressor\WordListCompressor.csproj", "{9400A195-2D63-F8AB-2DF1-32581E6B39F2}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WordSearch", "WordSearch\WordSearch.csproj", "{2307E325-2159-566D-C79A-8D044771679F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -39,6 +41,10 @@ Global
 		{9400A195-2D63-F8AB-2DF1-32581E6B39F2}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9400A195-2D63-F8AB-2DF1-32581E6B39F2}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{9400A195-2D63-F8AB-2DF1-32581E6B39F2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2307E325-2159-566D-C79A-8D044771679F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2307E325-2159-566D-C79A-8D044771679F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2307E325-2159-566D-C79A-8D044771679F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2307E325-2159-566D-C79A-8D044771679F}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

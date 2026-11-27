@@ -406,7 +406,7 @@ namespace Scrabble.Game
             return true;
         }
 
-        public IEnumerable<PlayedWord> FindPlays(IEnumerable<char?> bagStones, IRule? condition = null)
+        public IEnumerable<PlayedWord> FindPlays(List<char?> bagStones, IRule? condition = null)
         {
             if (!playingBag.HasStones(bagStones))
             {
