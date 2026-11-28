@@ -10,7 +10,6 @@ namespace WordFinder.Functions;
 public static class AnagramQuery
 {
     public const int MaxAdded = 3;
-    public const int MaxLetters = 15;
 
     public sealed record Request(string Letters, int MaxAdded, int Limit);
 
@@ -25,11 +24,6 @@ public static class AnagramQuery
         }
 
         string normalized = new([.. WordQuery.Normalize(letters).Where(c => !char.IsWhiteSpace(c))]);
-        if (normalized.Length > MaxLetters)
-        {
-            throw new WordQuery.BadRequestException($"'letters' must be at most {MaxLetters} letters.");
-        }
-
         if (normalized.Any(c => c is < 'A' or > 'Z'))
         {
             throw new WordQuery.BadRequestException("'letters' may only contain letters.");

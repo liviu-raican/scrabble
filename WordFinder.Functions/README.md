@@ -85,7 +85,7 @@ Finds every dictionary word that uses **all** the given letters, plus up to 3 ad
 
 | Query parameter | Required | Meaning |
 | --- | --- | --- |
-| `letters` | yes | 1 to 15 letters, e.g. `casă`. Uppercased and diacritic-folded like `pattern`; whitespace is ignored; anything other than A–Z is rejected. |
+| `letters` | yes | One or more letters, e.g. `casă`, with no maximum: more letters than the dictionary's longest word just return no words. Uppercased and diacritic-folded like `pattern`; whitespace is ignored; anything other than A–Z is rejected. |
 | `maxAdded` | no | How many letters may be added, 0 to 3. Default 3. `0` gives exact anagrams only. |
 | `limit` | no | Maximum words returned, 1 to 10000. Default 2000. |
 
