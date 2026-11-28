@@ -24,7 +24,7 @@ public static class WordQuery
             throw new BadRequestException("Query parameter 'pattern' is required.");
         }
 
-        pattern = pattern.Trim();
+        pattern = Normalize(pattern.Trim());
         if (pattern.Length > MaxPatternLength)
         {
             throw new BadRequestException($"'pattern' must be at most {MaxPatternLength} characters.");
@@ -43,7 +43,7 @@ public static class WordQuery
             throw new BadRequestException($"'limit' must be between 1 and {MaxLimit}.");
         }
 
-        letters = string.IsNullOrWhiteSpace(letters) ? null : letters.Trim().ToUpperInvariant();
+        letters = string.IsNullOrWhiteSpace(letters) ? null : Normalize(letters.Trim());
         return new Request(pattern, letters, min, max, take);
     }
 
@@ -51,12 +51,12 @@ public static class WordQuery
     /// Validates the request eagerly (throwing <see cref="BadRequestException"/>), then returns the words lazily,
     /// in the order WordFinder yields them. Errors raised mid-search also surface as <see cref="BadRequestException"/>.
     /// </summary>
-    public static IEnumerable<string> Search(Request request)
+    public static IEnumerable<string> Search(Request request, CancellationToken cancellationToken = default)
     {
         PlayingBag bag = CreateBag(request.Letters);
         uint? range = request.MaxValue is null ? null : request.MaxValue - request.MinValue;
 
-        IEnumerator<string> enumerator = Wrap(() => Finder.FindWords(request.Pattern, bag, request.MinValue, range).GetEnumerator());
+        IEnumerator<string> enumerator = Wrap(() => Finder.FindWords(request.Pattern, bag, request.MinValue, range, cancellationToken).GetEnumerator());
         return Enumerate(enumerator);
     }
 
@@ -102,6 +102,25 @@ public static class WordQuery
         {
             throw new BadRequestException("'letters' contains stones that are not available in the Romanian bag.", ex);
         }
+    }
+
+    /// <summary>
+    /// Uppercases (culture-invariant) and folds Romanian diacritics to their base letters
+    /// (ă, â → A; î → I; ș, ş → S; ț, ţ → T), since the dictionary is stored without diacritics.
+    /// </summary>
+    public static string Normalize(string value)
+    {
+        string decomposed = value.Normalize(System.Text.NormalizationForm.FormD);
+        System.Text.StringBuilder builder = new(decomposed.Length);
+        foreach (char c in decomposed)
+        {
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            {
+                builder.Append(char.ToUpperInvariant(c));
+            }
+        }
+
+        return builder.ToString().Normalize(System.Text.NormalizationForm.FormC);
     }
 
     private static uint? ParseUInt(string? value, string name)

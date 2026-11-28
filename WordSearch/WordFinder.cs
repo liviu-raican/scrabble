@@ -10,12 +10,12 @@ public sealed class WordFinder(DawgxDictionary dictionary)
 {
     private readonly DawgxDictionary dictionary = dictionary ?? throw new ArgumentNullException(nameof(dictionary));
 
-    public IEnumerable<string> FindWords(string pattern, PlayingBag playingBag, uint minValue = 0, uint? maxValueRange = null)
+    public IEnumerable<string> FindWords(string pattern, PlayingBag playingBag, uint minValue = 0, uint? maxValueRange = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pattern);
         ArgumentNullException.ThrowIfNull(playingBag);
 
-        return dictionary.FindWords(CreateRule(pattern, playingBag, minValue, maxValueRange));
+        return dictionary.FindWords(CreateRule(pattern, playingBag, minValue, maxValueRange), cancellationToken);
     }
 
     private IRule CreateRule(string pattern, PlayingBag playingBag, uint minValue, uint? maxValueRange)
@@ -61,21 +61,24 @@ public sealed class WordFinder(DawgxDictionary dictionary)
 
         private IRule ParseAll()
         {
-            List<IRule> rules = [ParsePrimary()];
+            List<IRule> rules = [ParseSequence()];
             while (Take('&'))
             {
-                rules.Add(ParsePrimary());
+                rules.Add(ParseSequence());
             }
 
             return rules.Count == 1 ? rules[0] : new AllRule(rules);
         }
 
-        private IRule ParseExpression()
+        // Precedence, tightest first: sequence, then '&', then '|' (as in regular expressions).
+        private IRule ParseExpression() => ParseAny();
+
+        private IRule ParseSequence()
         {
             List<IRule> sequence = [];
             while (position < pattern.Length && !IsExpressionEnd(pattern[position]))
             {
-                sequence.Add(ParseAny());
+                sequence.Add(ParsePrimary());
             }
 
             if (sequence.Count == 0)

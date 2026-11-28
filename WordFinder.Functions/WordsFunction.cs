@@ -1,7 +1,4 @@
-using System.Diagnostics;
-using System.Text.Json;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 
@@ -16,8 +13,6 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
 {
     public static readonly TimeSpan TimeBudget = TimeSpan.FromSeconds(30);
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
     [Function("words")]
     public async Task Run(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "words")] HttpRequest request)
@@ -25,34 +20,41 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
         HttpResponse response = request.HttpContext.Response;
         CancellationToken aborted = request.HttpContext.RequestAborted;
 
-        response.StatusCode = StatusCodes.Status200OK;
-        response.ContentType = "text/event-stream; charset=utf-8";
-        response.Headers.CacheControl = "no-cache";
-        response.Headers["X-Accel-Buffering"] = "no";
-        request.HttpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
-
         IQueryCollection query = request.Query;
         int count = 0;
         try
         {
+            // Send headers now, so the client sees the stream open and can drop it before the first match.
+            await ServerSentEvents.StartAsync(response, aborted);
+
             WordQuery.Request parsed = WordQuery.Parse(
                 query["pattern"], query["letters"], query["minValue"], query["maxValue"], query["limit"]);
 
-            bool truncated = false;
-            Stopwatch stopwatch = Stopwatch.StartNew();
-            foreach (string word in WordQuery.Search(parsed))
-            {
-                if (count == parsed.Limit || stopwatch.Elapsed > TimeBudget)
-                {
-                    truncated = true;
-                    break;
-                }
+            // The search stops when the client disconnects or the time budget runs out, even between matches.
+            using CancellationTokenSource budget = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+            budget.CancelAfter(TimeBudget);
 
-                await Send(response, "word", word, aborted);
-                count++;
+            bool truncated = false;
+            try
+            {
+                foreach (string word in WordQuery.Search(parsed, budget.Token))
+                {
+                    if (count == parsed.Limit)
+                    {
+                        truncated = true;
+                        break;
+                    }
+
+                    await ServerSentEvents.Send(response, "word", word, aborted);
+                    count++;
+                }
+            }
+            catch (OperationCanceledException) when (!aborted.IsCancellationRequested)
+            {
+                truncated = true; // Time budget used up.
             }
 
-            await Send(response, "done", JsonSerializer.Serialize(new { count, truncated }, Json), aborted);
+            await ServerSentEvents.SendJson(response, "done", new { count, truncated }, aborted);
         }
         catch (OperationCanceledException) when (aborted.IsCancellationRequested)
         {
@@ -60,18 +62,12 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
         }
         catch (WordQuery.BadRequestException ex)
         {
-            await Send(response, "error", JsonSerializer.Serialize(new { error = ex.Message }, Json), aborted);
+            await ServerSentEvents.SendJson(response, "error", new { error = ex.Message }, aborted);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Word search failed for pattern {Pattern} after {Count} words", query["pattern"].ToString(), count);
-            await Send(response, "error", JsonSerializer.Serialize(new { error = "The search failed." }, Json), aborted);
+            await ServerSentEvents.SendJson(response, "error", new { error = "The search failed." }, aborted);
         }
-    }
-
-    private static async Task Send(HttpResponse response, string eventName, string data, CancellationToken cancellationToken)
-    {
-        await response.WriteAsync($"event: {eventName}\ndata: {data}\n\n", cancellationToken);
-        await response.Body.FlushAsync(cancellationToken);
     }
 }
