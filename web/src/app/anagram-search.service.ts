@@ -21,12 +21,12 @@ export function normalizeLetters(value: string): string {
   return value.toLocaleUpperCase('ro-RO').replace(/[^\p{L}]/gu, '');
 }
 
-/** One `word` event from /api/anagrams. */
-interface AnagramEvent { word: string; added: string[]; addedAt: number[]; }
+/** One `word` event from /api/anagrams: `added` holds the positions of the added letters in `word`. */
+interface AnagramEvent { word: string; added: number[]; }
 
 /** Splits a word into typed letters and added letters, using the positions the API sends. */
 export function toAnagram(e: AnagramEvent): Anagram {
-  const at = new Set(e.addedAt);
+  const at = new Set(e.added);
   const segments: Segment[] = [];
   [...e.word].forEach((c, i) => {
     const isExtra = at.has(i);
@@ -34,7 +34,7 @@ export function toAnagram(e: AnagramEvent): Anagram {
     if (last && last.extra === isExtra) last.text += c;
     else segments.push({ text: c, extra: isExtra });
   });
-  return { word: e.word, extra: e.addedAt.length, segments };
+  return { word: e.word, extra: e.added.length, segments };
 }
 
 const collator = new Intl.Collator('ro');
