@@ -22,11 +22,15 @@ export function normalizeLetters(value: string): string {
 }
 
 /** One `word` event from /api/anagrams. */
-interface AnagramEvent { word: string; added: string[]; addedAt: number[]; }
+interface AnagramEvent {
+  word: string;
+  /** Zero-based positions in `word` of the added letters; empty for an exact anagram. */
+  added: number[];
+}
 
 /** Splits a word into typed letters and added letters, using the positions the API sends. */
 export function toAnagram(e: AnagramEvent): Anagram {
-  const at = new Set(e.addedAt);
+  const at = new Set(e.added);
   const segments: Segment[] = [];
   [...e.word].forEach((c, i) => {
     const isExtra = at.has(i);
@@ -34,7 +38,7 @@ export function toAnagram(e: AnagramEvent): Anagram {
     if (last && last.extra === isExtra) last.text += c;
     else segments.push({ text: c, extra: isExtra });
   });
-  return { word: e.word, extra: e.addedAt.length, segments };
+  return { word: e.word, extra: e.added.length, segments };
 }
 
 const collator = new Intl.Collator('ro');
