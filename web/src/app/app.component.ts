@@ -3,6 +3,7 @@ import { WordApiService, NetworkError } from './word-api.service';
 import { Lang, LANGS, SYNTAX, TEXT } from './i18n';
 import { AnagramSearchService, normalizeLetters } from './anagram-search.service';
 import { BagLetter, BagService } from './bag.service';
+import { FoundWord, byScore, byWord, insertSorted, parseFoundWord } from './word-result';
 
 type Tab = 'pattern' | 'anagram';
 const BAG_COLUMN = 10;
@@ -42,9 +43,11 @@ export class AppComponent {
 
   loading = signal(false);
   error = signal<string | null>(null);
-  /** Words shown so far, one per line. */
-  resultsText = signal('');
-  received = signal(0);
+  /** Words shown so far, always sorted (alphabetically, or by score when sortByScore). */
+  results = signal<FoundWord[]>([]);
+  received = computed(() => this.results().length);
+  sortByScore = signal(false);
+  private sorted: FoundWord[] = [];
   /** Final count from the server's done event; null while streaming. */
   count = signal<number | null>(null);
   truncated = signal(false);
@@ -161,9 +164,10 @@ export class AppComponent {
   async search() {
     // A new search cancels any stream still running and always empties the results.
     this.abort?.abort();
+    if (this.frame != null) { cancelAnimationFrame(this.frame); this.frame = undefined; }
     this.pending = [];
-    this.resultsText.set('');
-    this.received.set(0);
+    this.sorted = [];
+    this.results.set([]);
     this.count.set(null);
     this.truncated.set(false);
     this.error.set(null);
@@ -206,13 +210,20 @@ export class AppComponent {
     }
   }
 
+  /** Insert the words that arrived since the last frame into their sorted places. */
   private flush() {
     if (this.frame != null) { cancelAnimationFrame(this.frame); this.frame = undefined; }
     if (!this.pending.length) return;
-    const chunk = this.pending.join('\n');
-    this.resultsText.update((t) => (t ? t + '\n' : '') + chunk);
-    this.received.update((n) => n + this.pending.length);
+    const compare = this.sortByScore() ? byScore : byWord;
+    for (const data of this.pending) insertSorted(this.sorted, parseFoundWord(data), compare);
     this.pending = [];
+    this.results.set([...this.sorted]);
+  }
+
+  toggleScoreSort() {
+    this.sortByScore.update((v) => !v);
+    this.sorted.sort(this.sortByScore() ? byScore : byWord);
+    this.results.set([...this.sorted]);
   }
 
   private loadLang(): Lang {

@@ -85,8 +85,8 @@ textarea:focus, input.pattern:focus { outline: 2px solid var(--accent); outline-
 }
 
 /* Like the textarea: fill the free space, never grow with the word list. */
-.anagrams { contain: size; }
-.anagrams .extra { color: var(--extra); font-weight: 700; }
+.anagrams, .words { contain: size; }
+.results .extra { color: var(--extra); font-weight: 700; }
 
 /* Instructions */
 .help {
@@ -131,3 +131,16 @@ textarea:focus, input.pattern:focus { outline: 2px solid var(--accent); outline-
   .results { min-height: 300px; flex: none; height: 50vh; }
   .send { min-width: 0; padding: 0 16px; }
 }
+
+/* Pattern results: score column, then the word */
+.status-row { display: flex; align-items: center; gap: 12px; margin: 14px 2px 8px; }
+.status-row .status { margin: 0; flex: 1; }
+.sort {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; cursor: pointer;
+  font: inherit; font-size: 0.85rem; font-weight: 600;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--muted);
+}
+.sort:hover { color: var(--text); }
+.sort.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.words .row { display: grid; grid-template-columns: 2.6em 1fr; gap: 10px; align-items: center; }
+.words .score { text-align: right; font-size: 0.78em; color: var(--muted); }

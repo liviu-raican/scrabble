@@ -44,6 +44,7 @@
         </div>
       </div>
 
+      <div class="status-row">
       <div class="status" aria-live="polite">
         @if (dictionaryError()) {
           <span class="error" role="alert">{{ dictionaryError() }}</span>
@@ -60,8 +61,20 @@
           <span>&nbsp;</span>
         }
       </div>
+      <button type="button" class="sort" [class.on]="sortByScore()" [attr.aria-pressed]="sortByScore()"
+              [title]="t()['sortByScore']" (click)="toggleScoreSort()">
+        <span>{{ t()['ptsShort'] }}</span>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M4 2v11M1.5 10.5 4 13l2.5-2.5M9 3h6M9 7h4.5M9 11h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      </div>
 
-      <textarea class="results" readonly [value]="resultsText()" [attr.aria-label]="t()['results']"></textarea>
+      <div class="results words" role="list" [attr.aria-label]="t()['results']">
+        @for (r of results(); track r.word) {
+          <div class="row" role="listitem"><span class="score">{{ r.score }}</span><span class="w">@for (s of r.segments; track $index) {<span [class.extra]="s.extra">{{ s.text }}</span>}</span></div>
+        }
+      </div>
     } @else {
       <div class="query">
         <input class="pattern letters" [value]="anagrams.letters()" (input)="onLettersInput($any($event.target))"
