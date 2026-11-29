@@ -11,9 +11,9 @@ namespace WordFinder.Functions;
 /// </summary>
 public sealed class DictionariesFunction
 {
-    private static readonly Dictionary<string, Dictionary<string, uint>> Catalog = DictionaryCatalog.ByName.ToDictionary(
-        entry => entry.Key,
-        entry => Counts(DictionaryCatalog.BagFor(entry.Value)));
+    private static readonly Dictionary<string, Dictionary<string, uint>> Catalog = DictionaryCatalog.Names.ToDictionary(
+        name => name,
+        name => Counts(DictionaryCatalog.BagFor(name)));
 
     [Function("dictionaries")]
     public IActionResult Run(

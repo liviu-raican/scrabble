@@ -38,7 +38,10 @@ namespace Scrabble.UK
             2
             );
 
-        public static readonly DawgxDictionary Dictionary = new(LoadDictionaryBytes());
+        private static readonly Lazy<DawgxDictionary> lazyDictionary = new(() => new(LoadDictionaryBytes()));
+
+        /// <summary>Loaded on first use, so <see cref="Bag"/> works without loading (or failing to load) the dictionary.</summary>
+        public static DawgxDictionary Dictionary => lazyDictionary.Value;
 
         private static byte[] LoadDictionaryBytes()
         {

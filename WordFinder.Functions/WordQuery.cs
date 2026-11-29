@@ -79,9 +79,9 @@ public static class WordQuery
             throw new BadRequestException(Localized(Messages.BagRequired));
         }
 
-        if (string.IsNullOrWhiteSpace(body.Bag.Name) || !DictionaryCatalog.ByName.TryGetValue(body.Bag.Name.Trim(), out DawgxDictionary? dictionary))
+        if (string.IsNullOrWhiteSpace(body.Bag.Name) || !DictionaryCatalog.TryGet(body.Bag.Name, out DawgxDictionary dictionary))
         {
-            throw new BadRequestException(Localized(Messages.UnknownBagName, string.Join(", ", DictionaryCatalog.ByName.Keys)));
+            throw new BadRequestException(Localized(Messages.UnknownBagName, string.Join(", ", DictionaryCatalog.Names)));
         }
 
         if (body.Bag.Amend is null)
