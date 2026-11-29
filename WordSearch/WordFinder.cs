@@ -11,6 +11,13 @@ namespace WordSearch;
 
 public sealed class WordFinder(DawgxDictionary dictionary)
 {
+    /// <summary>
+    /// Letters the '/' token treats as vowels, across the supported languages: A E I O U and Y, plus their accented
+    /// forms (Romanian Ă Â Î, French, Spanish, Italian, German umlauts) and the ligatures Æ Œ. Every other letter of the
+    /// bag counts as a consonant for '\'.
+    /// </summary>
+    public const string Vowels = "AEIOUYÀÁÂÃÄÅÆÈÉÊËÌÍÎÏÒÓÔÕÖØÙÚÛÜÝŸĂŒ";
+
     private readonly DawgxDictionary dictionary = dictionary ?? throw new ArgumentNullException(nameof(dictionary));
 
     public IEnumerable<ScoredWord> FindWords(string pattern, PlayingBag playingBag, uint minValue = 0, uint? maxValueRange = null, CancellationToken cancellationToken = default)
@@ -151,10 +158,10 @@ public sealed class WordFinder(DawgxDictionary dictionary)
             {
                 '*' => new WildcardRule(),
                 '?' => new CharRule(),
-                '/' => new SetRule(['A', 'E', 'I', 'O', 'U']),
+                '/' => new SetRule([.. Vowels]),
                 '\\' => new SetRule([.. playingBag.FullBag.Letters.Keys
-                    .Where(letter => !"AEIOU".Contains(char.ToUpperInvariant(letter)))
-                    .Select(char.ToUpperInvariant)]),
+                    .Select(char.ToUpperInvariant)
+                    .Where(letter => !Vowels.Contains(letter))]),
                 '#' => new WordRule(dictionary),
                 _ => throw Error(Messages.UnexpectedCharacter, current)
             };

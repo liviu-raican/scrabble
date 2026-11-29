@@ -13,7 +13,7 @@ dictionaries. Today there is one, `LOC5` (Romanian), played with the Romanian le
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `pattern` | yes | WordFinder pattern, up to 300 characters. Case-insensitive; Romanian diacritics are folded (ă, â → A, î → I, ș → S, ț → T), since the dictionary has none. |
+| `pattern` | yes | WordFinder pattern, up to 300 characters. Case-insensitive. Diacritics are kept as typed, so they must match the dictionary's spelling. |
 | `bag.name` | yes | Dictionary to search, from `GET /api/dictionaries` (case-insensitive). It also picks the letter bag. |
 | `bag.amend` | yes | Letter → stone count in the playing bag, e.g. `{ "A": 3, "C": 0 }`. Letters left out keep their full count, so `{}` is the whole bag. `"?"` (or `"_"`) sets the blanks. Keys are normalized like `pattern`; a count must be between 0 and the letter's full count. |
 | `minValue` | no | Minimum word value. Results are always limited to words buildable from the playing bag (blanks can stand for any letter). |
@@ -35,7 +35,7 @@ from `Resources/Messages*.resx` in each project (English neutral, Romanian and F
 | `ABC` | that literal sequence |
 | `?` | any one letter |
 | `*` | any run of letters (including none) |
-| `/` | a vowel; `\` a consonant |
+| `/` | a vowel (A E I O U Y and their accented forms); `\` a consonant (any other letter of the bag) |
 | `1`..`9`, `0` (=10) | a letter worth exactly that many points; add `+` for at least, `-` for at most |
 | `{n}`, `{n-m}`, `{n-}`, `{-m}` | word length constraints |
 | `#` | a dictionary word |
@@ -122,7 +122,7 @@ Finds every dictionary word that uses **all** the given letters, plus up to 3 ad
 | Query parameter | Required | Meaning |
 | --- | --- | --- |
 | `dictionary` | yes | Dictionary to search, from `GET /api/dictionaries` (case-insensitive), e.g. `LOC5`. |
-| `letters` | yes | One or more letters, e.g. `casă`, with no maximum: more letters than the dictionary's longest word just return no words. Uppercased and diacritic-folded like `pattern`; whitespace is ignored; anything other than A–Z is rejected. |
+| `letters` | yes | One or more letters, e.g. `casa`, with no maximum: more letters than the dictionary's longest word just return no words. Uppercased like `pattern`, diacritics kept; whitespace is ignored; anything that is not a letter is rejected. |
 | `maxAdded` | no | How many letters may be added, 0 to 3. Default 3. `0` gives exact anagrams only. |
 | `limit` | no | Maximum words returned, 1 to 10000. Default 2000. |
 
@@ -146,7 +146,7 @@ data: {"count":3,"truncated":false}
 
 | Field | Meaning |
 | --- | --- |
-| `word` | the word, uppercase without diacritics |
+| `word` | the word in uppercase, as stored in the dictionary |
 | `added` | zero-based positions in `word` of the letters added to the given ones, ascending; the added letter is `word[i]`, and `added.length` is how many were added (empty means an exact anagram). When a letter repeats, the given letters are matched left to right, so the later occurrences count as added (`CASA` + `A` → `ACASA`, position 4). |
 
 `done` and `error` events are exactly as for `/api/words`. Words arrive in dictionary traversal order (roughly

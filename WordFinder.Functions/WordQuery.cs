@@ -174,21 +174,9 @@ public static class WordQuery
     }
 
     /// <summary>
-    /// Uppercases (culture-invariant) and folds Romanian diacritics to their base letters
-    /// (ă, â → A; î → I; ș, ş → S; ț, ţ → T), since the dictionary is stored without diacritics.
+    /// Uppercases (culture-invariant) in Unicode composed form (NFC), so a typed letter matches the dictionary's letter
+    /// whether it arrived precomposed or as a base letter plus a combining accent. Diacritics are kept.
     /// </summary>
-    public static string Normalize(string value)
-    {
-        string decomposed = value.Normalize(System.Text.NormalizationForm.FormD);
-        System.Text.StringBuilder builder = new(decomposed.Length);
-        foreach (char c in decomposed)
-        {
-            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
-            {
-                builder.Append(char.ToUpperInvariant(c));
-            }
-        }
-
-        return builder.ToString().Normalize(System.Text.NormalizationForm.FormC);
-    }
+    public static string Normalize(string value) =>
+        value.Normalize(System.Text.NormalizationForm.FormC).ToUpperInvariant();
 }

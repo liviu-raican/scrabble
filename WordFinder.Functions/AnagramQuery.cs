@@ -31,7 +31,7 @@ public static class AnagramQuery
         }
 
         string normalized = new([.. WordQuery.Normalize(letters).Where(c => !char.IsWhiteSpace(c))]);
-        if (normalized.Any(c => c is < 'A' or > 'Z'))
+        if (normalized.Any(c => !char.IsLetter(c)))
         {
             throw new WordQuery.BadRequestException(WordQuery.Localized(Messages.LettersOnly));
         }
