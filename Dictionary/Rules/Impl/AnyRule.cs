@@ -25,7 +25,7 @@
 
             private readonly Stack<IEnumerable<RuleProcessor>> activeProcessors;
 
-            public Processor(params IEnumerable<IRule> rules) : base(GetRuleState([.. rules.Select(r => r.StartingState)]) ?? throw new ArgumentException("No rule can be satisfied", nameof(rules)))
+            public Processor(params IEnumerable<IRule> rules) : base(GetRuleState([.. rules.Select(r => r.StartingState)]) ?? throw new ArgumentException(Resources.Messages.NoRuleSatisfiable, nameof(rules)))
             {
                 activeProcessors = [];
                 activeProcessors.Push([.. rules.Select(r => r.GetProcessor())]);

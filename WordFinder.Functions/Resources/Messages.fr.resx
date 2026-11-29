@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="BodyRequired" xml:space="preserve">
+    <value>Un corps JSON est requis.</value>
+  </data>
+  <data name="BodyTooLarge" xml:space="preserve">
+    <value>Le corps de la requête ne doit pas dépasser {0} octets.</value>
+  </data>
+  <data name="InvalidJson" xml:space="preserve">
+    <value>Le corps de la requête n’est pas un JSON valide.</value>
+  </data>
+  <data name="PatternRequired" xml:space="preserve">
+    <value>&apos;pattern&apos; est obligatoire.</value>
+  </data>
+  <data name="PatternTooLong" xml:space="preserve">
+    <value>&apos;pattern&apos; doit comporter au plus {0} caractères.</value>
+  </data>
+  <data name="MaxBelowMin" xml:space="preserve">
+    <value>&apos;maxValue&apos; ne peut pas être inférieur à &apos;minValue&apos;.</value>
+  </data>
+  <data name="LimitOutOfRange" xml:space="preserve">
+    <value>&apos;limit&apos; doit être compris entre 1 et {0}.</value>
+  </data>
+  <data name="BagRequired" xml:space="preserve">
+    <value>&apos;bag&apos; est obligatoire.</value>
+  </data>
+  <data name="UnknownBagName" xml:space="preserve">
+    <value>&apos;bag.name&apos; doit être l’un des suivants : {0}.</value>
+  </data>
+  <data name="AmendRequired" xml:space="preserve">
+    <value>&apos;bag.amend&apos; est obligatoire (utilisez {{}} pour le sac complet).</value>
+  </data>
+  <data name="AmendUnknownLetter" xml:space="preserve">
+    <value>La clé &apos;{0}&apos; de &apos;bag.amend&apos; n’est pas une lettre de ce sac.</value>
+  </data>
+  <data name="AmendCountOutOfRange" xml:space="preserve">
+    <value>&apos;bag.amend.{0}&apos; doit être compris entre 0 et {1}.</value>
+  </data>
+  <data name="UnknownDictionary" xml:space="preserve">
+    <value>&apos;dictionary&apos; doit être l’un des suivants : {0}.</value>
+  </data>
+  <data name="LettersRequired" xml:space="preserve">
+    <value>Le paramètre &apos;letters&apos; est obligatoire.</value>
+  </data>
+  <data name="LettersOnly" xml:space="preserve">
+    <value>&apos;letters&apos; ne peut contenir que des lettres.</value>
+  </data>
+  <data name="MaxAddedOutOfRange" xml:space="preserve">
+    <value>&apos;maxAdded&apos; doit être compris entre 0 et {0}.</value>
+  </data>
+  <data name="SearchFailed" xml:space="preserve">
+    <value>La recherche a échoué.</value>
+  </data>
+</root>

@@ -2,7 +2,9 @@
 using Dictionary.Rules;
 using Dictionary.Rules.Impl;
 using Scrabble.Game;
+using System.Globalization;
 using Scrabble.Rule;
+using WordSearch.Resources;
 using static Scrabble.Game.PlayedWord;
 
 namespace WordSearch;
@@ -48,7 +50,7 @@ public sealed class WordFinder(DawgxDictionary dictionary)
             IRule rule = ParseExpression();
             if (position != pattern.Length)
             {
-                throw Error($"Unexpected character '{pattern[position]}'");
+                throw Error(Messages.UnexpectedCharacter, pattern[position]);
             }
 
             return rule;
@@ -89,7 +91,7 @@ public sealed class WordFinder(DawgxDictionary dictionary)
 
             if (sequence.Count == 0)
             {
-                throw Error("Expected a rule");
+                throw Error(Messages.ExpectedRule);
             }
 
             return sequence.Count == 1 ? sequence[0] : new SequenceRule(sequence);
@@ -154,7 +156,7 @@ public sealed class WordFinder(DawgxDictionary dictionary)
                     .Where(letter => !"AEIOU".Contains(char.ToUpperInvariant(letter)))
                     .Select(char.ToUpperInvariant)]),
                 '#' => new WordRule(dictionary),
-                _ => throw Error($"Unexpected character '{current}'")
+                _ => throw Error(Messages.UnexpectedCharacter, current)
             };
         }
 
@@ -170,12 +172,12 @@ public sealed class WordFinder(DawgxDictionary dictionary)
 
                 if (minimum is null && maximum is null)
                 {
-                    throw Error("Length rule requires at least one endpoint");
+                    throw Error(Messages.LengthRuleNeedsLimit);
                 }
 
                 if (minimum is not null && maximum is not null && minimum > maximum)
                 {
-                    throw Error("Length rule minimum cannot be greater than its maximum");
+                    throw Error(Messages.LengthRuleMinAboveMax);
                 }
 
                 uint minLength = minimum ?? 0;
@@ -185,7 +187,7 @@ public sealed class WordFinder(DawgxDictionary dictionary)
 
             if (minimum is null)
             {
-                throw Error("Length rule requires an integer");
+                throw Error(Messages.LengthRuleNeedsNumber);
             }
 
             Require('}');
@@ -207,7 +209,7 @@ public sealed class WordFinder(DawgxDictionary dictionary)
 
             if (!uint.TryParse(pattern[start..position], out uint value))
             {
-                throw Error("Length rule value is too large");
+                throw Error(Messages.LengthRuleValueTooLarge);
             }
 
             return value;
@@ -228,13 +230,14 @@ public sealed class WordFinder(DawgxDictionary dictionary)
         {
             if (!Take(expected))
             {
-                throw Error($"Expected '{expected}'");
+                throw Error(Messages.ExpectedCharacter, expected);
             }
         }
 
         private static bool IsExpressionEnd(char current) => current is ')' or ']' or '|' or '&';
 
-        private FormatException Error(string message) => new($"Invalid word pattern at position {position}: {message}");
+        private FormatException Error(string message, params object[] args) =>
+            new(string.Format(CultureInfo.CurrentCulture, Messages.InvalidPattern, position, string.Format(CultureInfo.CurrentCulture, message, args)));
     }
 
     public sealed record ScoredWord(BoardStone[] Stones, uint Value)

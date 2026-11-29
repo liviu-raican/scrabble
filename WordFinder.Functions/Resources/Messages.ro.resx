@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="BodyRequired" xml:space="preserve">
+    <value>Este necesar un corp JSON.</value>
+  </data>
+  <data name="BodyTooLarge" xml:space="preserve">
+    <value>Corpul cererii poate avea cel mult {0} octeți.</value>
+  </data>
+  <data name="InvalidJson" xml:space="preserve">
+    <value>Corpul cererii nu este un JSON valid.</value>
+  </data>
+  <data name="PatternRequired" xml:space="preserve">
+    <value>&apos;pattern&apos; este obligatoriu.</value>
+  </data>
+  <data name="PatternTooLong" xml:space="preserve">
+    <value>&apos;pattern&apos; poate avea cel mult {0} caractere.</value>
+  </data>
+  <data name="MaxBelowMin" xml:space="preserve">
+    <value>&apos;maxValue&apos; nu poate fi mai mic decât &apos;minValue&apos;.</value>
+  </data>
+  <data name="LimitOutOfRange" xml:space="preserve">
+    <value>&apos;limit&apos; trebuie să fie între 1 și {0}.</value>
+  </data>
+  <data name="BagRequired" xml:space="preserve">
+    <value>&apos;bag&apos; este obligatoriu.</value>
+  </data>
+  <data name="UnknownBagName" xml:space="preserve">
+    <value>&apos;bag.name&apos; trebuie să fie unul dintre: {0}.</value>
+  </data>
+  <data name="AmendRequired" xml:space="preserve">
+    <value>&apos;bag.amend&apos; este obligatoriu (folosește {{}} pentru sacul complet).</value>
+  </data>
+  <data name="AmendUnknownLetter" xml:space="preserve">
+    <value>Cheia &apos;{0}&apos; din &apos;bag.amend&apos; nu este o literă din acest sac.</value>
+  </data>
+  <data name="AmendCountOutOfRange" xml:space="preserve">
+    <value>&apos;bag.amend.{0}&apos; trebuie să fie între 0 și {1}.</value>
+  </data>
+  <data name="UnknownDictionary" xml:space="preserve">
+    <value>&apos;dictionary&apos; trebuie să fie unul dintre: {0}.</value>
+  </data>
+  <data name="LettersRequired" xml:space="preserve">
+    <value>Parametrul &apos;letters&apos; este obligatoriu.</value>
+  </data>
+  <data name="LettersOnly" xml:space="preserve">
+    <value>&apos;letters&apos; poate conține doar litere.</value>
+  </data>
+  <data name="MaxAddedOutOfRange" xml:space="preserve">
+    <value>&apos;maxAdded&apos; trebuie să fie între 0 și {0}.</value>
+  </data>
+  <data name="SearchFailed" xml:space="preserve">
+    <value>Căutarea a eșuat.</value>
+  </data>
+</root>

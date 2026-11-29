@@ -85,14 +85,14 @@ namespace Scrabble.Game
         {
             if (row >= Board.Rows || column >= Board.Columns)
             {
-                throw new Exception("Coordinates not on board");
+                throw new Exception(Resources.Messages.CoordinatesNotOnBoard);
             }
 
-            WordSlot slot = (horizontal ? horizontalSlots : verticalSlots)[row, column] ?? throw new Exception("Word cannot be played in that position");
+            WordSlot slot = (horizontal ? horizontalSlots : verticalSlots)[row, column] ?? throw new Exception(Resources.Messages.WordCannotBePlayedThere);
 
             if (slot.WordRule.StartingState == null)
             {
-                throw new Exception("Word cannot be played in that position");
+                throw new Exception(Resources.Messages.WordCannotBePlayedThere);
             }
 
             RuleProcessor processor = slot.WordRule.GetProcessor();
@@ -105,7 +105,7 @@ namespace Scrabble.Game
 
                 if (!processor.TryPushChar(stone.Letter))
                 {
-                    throw new Exception("Word cannot be played in that position");
+                    throw new Exception(Resources.Messages.WordCannotBePlayedThere);
                 }
 
                 Coords coords = GetNewCoords(horizontal, row, column, i)!;
@@ -119,19 +119,19 @@ namespace Scrabble.Game
                 {
                     if (stone.Joker)
                     {
-                        throw new Exception("Jokers can only be played on empty squares");
+                        throw new Exception(Resources.Messages.JokersOnlyOnEmptySquares);
                     }
                 }
             }
 
             if (!playingBag.HasStones(newStones))
             {
-                throw new Exception("Not enough letters in the bag to play this word");
+                throw new Exception(Resources.Messages.NotEnoughLettersToPlay);
             }
 
             if (!Dictionary.WordExists(string.Concat(word.Select(s => s.Letter))))
             {
-                throw new Exception("Word does not exist");
+                throw new Exception(Resources.Messages.WordDoesNotExist);
             }
 
             // play is valid
@@ -410,7 +410,7 @@ namespace Scrabble.Game
         {
             if (!playingBag.HasStones(bagStones))
             {
-                throw new Exception("These letters are not available in the bag");
+                throw new Exception(Resources.Messages.LettersNotAvailable);
             }
 
             BlockingCollection<PlayedWord> results = [];

@@ -39,7 +39,7 @@ namespace Scrabble.RO
         private static byte[] LoadDictionaryBytes()
         {
             using Stream stream = typeof(RomanianGame).Assembly.GetManifestResourceStream("dictionary.dawgx")
-                ?? throw new InvalidOperationException("The Romanian dictionary resource was not found.");
+                ?? throw new InvalidOperationException(Resources.Messages.DictionaryResourceMissing);
             using MemoryStream memoryStream = new();
             stream.CopyTo(memoryStream);
             return memoryStream.ToArray();

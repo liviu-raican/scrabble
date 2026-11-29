@@ -1,0 +1,37 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="StonesNotAvailable" xml:space="preserve">
+    <value>Ces jetons ne sont pas disponibles dans ce sac.</value>
+  </data>
+  <data name="NotEnoughStones" xml:space="preserve">
+    <value>Il n’y a pas assez de jetons dans le sac.</value>
+  </data>
+  <data name="CoordinatesNotOnBoard" xml:space="preserve">
+    <value>Les coordonnées ne sont pas sur le plateau.</value>
+  </data>
+  <data name="WordCannotBePlayedThere" xml:space="preserve">
+    <value>Le mot ne peut pas être joué à cette position.</value>
+  </data>
+  <data name="JokersOnlyOnEmptySquares" xml:space="preserve">
+    <value>Les jokers ne peuvent être joués que sur des cases vides.</value>
+  </data>
+  <data name="NotEnoughLettersToPlay" xml:space="preserve">
+    <value>Il n’y a pas assez de lettres dans le sac pour jouer ce mot.</value>
+  </data>
+  <data name="WordDoesNotExist" xml:space="preserve">
+    <value>Le mot n’existe pas.</value>
+  </data>
+  <data name="LettersNotAvailable" xml:space="preserve">
+    <value>Ces lettres ne sont pas disponibles dans le sac.</value>
+  </data>
+  <data name="PrefixCannotBeUsed" xml:space="preserve">
+    <value>Le préfixe ne peut pas être utilisé.</value>
+  </data>
+  <data name="BagCannotReachValue" xml:space="preserve">
+    <value>Le sac de lettres ne peut pas atteindre la valeur de mot demandée.</value>
+  </data>
+</root>

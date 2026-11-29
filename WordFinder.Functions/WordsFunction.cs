@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 
+using WordFinder.Functions.Resources;
+
 namespace WordFinder.Functions;
 
 /// <summary>
@@ -22,6 +24,7 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
     {
         HttpResponse response = request.HttpContext.Response;
         CancellationToken aborted = request.HttpContext.RequestAborted;
+        RequestLanguage.Apply(request);
 
         string? pattern = null;
         int count = 0;
@@ -71,7 +74,7 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
         catch (Exception ex)
         {
             logger.LogError(ex, "Word search failed for pattern {Pattern} after {Count} words", pattern, count);
-            await ServerSentEvents.SendJson(response, "error", new { error = "The search failed." }, aborted);
+            await ServerSentEvents.SendJson(response, "error", new { error = WordQuery.Localized(Messages.SearchFailed) }, aborted);
         }
     }
 
@@ -79,7 +82,7 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
     {
         if (request.ContentLength > MaxBodyBytes)
         {
-            throw new WordQuery.BadRequestException($"The request body must be at most {MaxBodyBytes} bytes.");
+            throw new WordQuery.BadRequestException(WordQuery.Localized(Messages.BodyTooLarge, MaxBodyBytes));
         }
 
         try
@@ -88,7 +91,7 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
         }
         catch (JsonException ex)
         {
-            throw new WordQuery.BadRequestException($"The request body is not valid JSON: {ex.Message}", ex);
+            throw new WordQuery.BadRequestException(WordQuery.Localized(Messages.InvalidJson), ex);
         }
     }
 }

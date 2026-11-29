@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 
+using WordFinder.Functions.Resources;
+
 namespace WordFinder.Functions;
 
 /// <summary>
@@ -17,6 +19,7 @@ public sealed class AnagramsFunction(ILogger<AnagramsFunction> logger)
     {
         HttpResponse response = request.HttpContext.Response;
         CancellationToken aborted = request.HttpContext.RequestAborted;
+        RequestLanguage.Apply(request);
 
         IQueryCollection query = request.Query;
         int count = 0;
@@ -64,7 +67,7 @@ public sealed class AnagramsFunction(ILogger<AnagramsFunction> logger)
         catch (Exception ex)
         {
             logger.LogError(ex, "Anagram search failed for letters {Letters} after {Count} words", query["letters"].ToString(), count);
-            await ServerSentEvents.SendJson(response, "error", new { error = "The search failed." }, aborted);
+            await ServerSentEvents.SendJson(response, "error", new { error = WordQuery.Localized(Messages.SearchFailed) }, aborted);
         }
     }
 }

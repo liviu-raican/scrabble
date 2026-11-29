@@ -38,7 +38,7 @@ namespace Scrabble.Game
             var letterMap = jokers > fullBag.Jokers ? null : startingStones.OfType<char>().GroupBy(c => c).ToDictionary(g => g.Key, g => (fullBag.Letters.TryGetValue(g.Key, out LetterDefinition? definition) ? definition : null, g.Count()));
             if (letterMap == null || letterMap.Any(entry => entry.Value.Item1 == null || entry.Value.Item1.Count < entry.Value.Item2))
             {
-                throw new Exception("Stones not available in this bag");
+                throw new Exception(Resources.Messages.StonesNotAvailable);
             }
 
             letters = letterMap.ToDictionary(g => g.Key, g => (uint)g.Value.Item2);
@@ -60,7 +60,7 @@ namespace Scrabble.Game
             var letterMap = jokers > fullBag.Jokers ? null : startingLetters.OfType<char>().ToDictionary(c => c, c => fullBag.Letters.TryGetValue(c, out LetterDefinition? definition) ? definition : null);
             if (letterMap == null || letterMap.Any(entry => entry.Value is null))
             {
-                throw new Exception("Stones not available in this bag");
+                throw new Exception(Resources.Messages.StonesNotAvailable);
             }
 
             letters = letterMap.ToDictionary(entry => entry.Key, entry => entry.Value!.Count);
@@ -151,7 +151,7 @@ namespace Scrabble.Game
         {
             if (TotalStones < size)
             {
-                throw new ArgumentException("Not enough stones in bag", nameof(size));
+                throw new ArgumentException(Resources.Messages.NotEnoughStones, nameof(size));
             }
 
             List<char?> extracted = [];

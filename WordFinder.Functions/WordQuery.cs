@@ -2,6 +2,8 @@ using Dictionary;
 using Scrabble.Definition;
 using Scrabble.Game;
 
+using WordFinder.Functions.Resources;
+
 namespace WordFinder.Functions;
 
 /// <summary>Runs a WordFinder pattern search against one of the <see cref="DictionaryCatalog"/> dictionaries.</summary>
@@ -36,6 +38,9 @@ public static class WordQuery
 
     public sealed record Request(string Pattern, DawgxDictionary Dictionary, PlayingBag Bag, uint MinValue, uint? MaxValue, int Limit);
 
+    /// <summary>A message from <see cref="Messages"/> in the current UI culture, with its placeholders filled in.</summary>
+    public static string Localized(string message, params object[] args) => string.Format(System.Globalization.CultureInfo.CurrentCulture, message, args);
+
     /// <summary>Validation or pattern errors that should be reported to the caller as HTTP 400.</summary>
     public sealed class BadRequestException(string message, Exception? inner = null) : Exception(message, inner);
 
@@ -43,45 +48,45 @@ public static class WordQuery
     {
         if (body is null)
         {
-            throw new BadRequestException("A JSON body is required.");
+            throw new BadRequestException(Localized(Messages.BodyRequired));
         }
 
         if (string.IsNullOrWhiteSpace(body.Pattern))
         {
-            throw new BadRequestException("'pattern' is required.");
+            throw new BadRequestException(Localized(Messages.PatternRequired));
         }
 
         string pattern = Normalize(body.Pattern.Trim());
         if (pattern.Length > MaxPatternLength)
         {
-            throw new BadRequestException($"'pattern' must be at most {MaxPatternLength} characters.");
+            throw new BadRequestException(Localized(Messages.PatternTooLong, MaxPatternLength));
         }
 
         uint min = body.MinValue ?? 0;
         if (body.MaxValue is not null && body.MaxValue < min)
         {
-            throw new BadRequestException("'maxValue' cannot be lower than 'minValue'.");
+            throw new BadRequestException(Localized(Messages.MaxBelowMin));
         }
 
         int take = body.Limit ?? DefaultLimit;
         if (take < 1 || take > MaxLimit)
         {
-            throw new BadRequestException($"'limit' must be between 1 and {MaxLimit}.");
+            throw new BadRequestException(Localized(Messages.LimitOutOfRange, MaxLimit));
         }
 
         if (body.Bag is null)
         {
-            throw new BadRequestException("'bag' is required.");
+            throw new BadRequestException(Localized(Messages.BagRequired));
         }
 
         if (string.IsNullOrWhiteSpace(body.Bag.Name) || !DictionaryCatalog.ByName.TryGetValue(body.Bag.Name.Trim(), out DawgxDictionary? dictionary))
         {
-            throw new BadRequestException($"'bag.name' must be one of: {string.Join(", ", DictionaryCatalog.ByName.Keys)}.");
+            throw new BadRequestException(Localized(Messages.UnknownBagName, string.Join(", ", DictionaryCatalog.ByName.Keys)));
         }
 
         if (body.Bag.Amend is null)
         {
-            throw new BadRequestException("'bag.amend' is required (use {} for the full bag).");
+            throw new BadRequestException(Localized(Messages.AmendRequired));
         }
 
         PlayingBag bag = CreateBag(DictionaryCatalog.BagFor(dictionary), body.Bag.Amend);
@@ -144,13 +149,13 @@ public static class WordQuery
             bool isBlank = key is BlankKey or "_";
             if (!isBlank && (key.Length != 1 || !letterCounts.ContainsKey(key[0])))
             {
-                throw new BadRequestException($"'bag.amend' key '{rawKey}' is not a letter in this bag.");
+                throw new BadRequestException(Localized(Messages.AmendUnknownLetter, rawKey));
             }
 
             uint full = isBlank ? letterBag.Jokers : letterBag.Letters[key[0]].Count;
             if (count < 0 || count > full)
             {
-                throw new BadRequestException($"'bag.amend.{rawKey}' must be between 0 and {full}.");
+                throw new BadRequestException(Localized(Messages.AmendCountOutOfRange, rawKey, full));
             }
 
             if (isBlank)

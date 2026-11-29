@@ -9,7 +9,7 @@
             return new Processor(rules);
         }
 
-        private class Processor(params IEnumerable<IRule> rules) : RuleProcessor(GetRuleState([.. rules.Select(r => r.StartingState)]) ?? throw new ArgumentException("Not all rules can be satisfied", nameof(rules)))
+        private class Processor(params IEnumerable<IRule> rules) : RuleProcessor(GetRuleState([.. rules.Select(r => r.StartingState)]) ?? throw new ArgumentException(Resources.Messages.NotAllRulesSatisfiable, nameof(rules)))
         {
             internal static RuleState? GetRuleState(RuleState?[] innerStates)
             {

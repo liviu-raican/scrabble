@@ -21,6 +21,13 @@ dictionaries. Today there is one, `LOC5` (Romanian), played with the Romanian le
 | `limit` | no | Maximum words returned, 1 to 10000. Default 2000. |
 
 
+### Language of error messages
+
+Send the standard `Accept-Language` header (`en`, `ro` or `fr`; regional variants such as `fr-FR` and quality lists such as
+`ro-RO,ro;q=0.9,en;q=0.8` work). `error` messages come back in the best supported match, English when the header is
+missing or names no supported language. The response says which one was used in `Content-Language`. The messages come
+from `Resources/Messages*.resx` in each project (English neutral, Romanian and French satellites).
+
 ### Pattern syntax
 
 | Token | Matches |

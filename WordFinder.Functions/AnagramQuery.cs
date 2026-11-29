@@ -1,6 +1,8 @@
 using Dictionary;
 using Dictionary.Rules.Impl;
 
+using WordFinder.Functions.Resources;
+
 namespace WordFinder.Functions;
 
 /// <summary>
@@ -20,31 +22,31 @@ public static class AnagramQuery
     {
         if (string.IsNullOrWhiteSpace(dictionaryName) || !DictionaryCatalog.ByName.TryGetValue(dictionaryName.Trim(), out DawgxDictionary? dictionary))
         {
-            throw new WordQuery.BadRequestException($"'dictionary' must be one of: {string.Join(", ", DictionaryCatalog.ByName.Keys)}.");
+            throw new WordQuery.BadRequestException(WordQuery.Localized(Messages.UnknownDictionary, string.Join(", ", DictionaryCatalog.ByName.Keys)));
         }
 
         if (string.IsNullOrWhiteSpace(letters))
         {
-            throw new WordQuery.BadRequestException("Query parameter 'letters' is required.");
+            throw new WordQuery.BadRequestException(WordQuery.Localized(Messages.LettersRequired));
         }
 
         string normalized = new([.. WordQuery.Normalize(letters).Where(c => !char.IsWhiteSpace(c))]);
         if (normalized.Any(c => c is < 'A' or > 'Z'))
         {
-            throw new WordQuery.BadRequestException("'letters' may only contain letters.");
+            throw new WordQuery.BadRequestException(WordQuery.Localized(Messages.LettersOnly));
         }
 
         int added = string.IsNullOrWhiteSpace(maxAdded)
             ? MaxAdded
             : int.TryParse(maxAdded, out int parsedAdded) && parsedAdded is >= 0 and <= MaxAdded
                 ? parsedAdded
-                : throw new WordQuery.BadRequestException($"'maxAdded' must be between 0 and {MaxAdded}.");
+                : throw new WordQuery.BadRequestException(WordQuery.Localized(Messages.MaxAddedOutOfRange, MaxAdded));
 
         int take = string.IsNullOrWhiteSpace(limit)
             ? WordQuery.DefaultLimit
             : int.TryParse(limit, out int parsedLimit) && parsedLimit is >= 1 and <= WordQuery.MaxLimit
                 ? parsedLimit
-                : throw new WordQuery.BadRequestException($"'limit' must be between 1 and {WordQuery.MaxLimit}.");
+                : throw new WordQuery.BadRequestException(WordQuery.Localized(Messages.LimitOutOfRange, WordQuery.MaxLimit));
 
         return new Request(dictionary, normalized, added, take);
     }

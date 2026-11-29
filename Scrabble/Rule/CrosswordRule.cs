@@ -28,7 +28,7 @@ namespace Scrabble.Rule
 
         public RuleProcessor GetProcessor()
         {
-            return new Processor(crossProcessor ?? throw new ArgumentException("The prefix cannot be used"), suffix);
+            return new Processor(crossProcessor ?? throw new ArgumentException(Resources.Messages.PrefixCannotBeUsed), suffix);
         }
 
         private class Processor(RuleProcessor crossProcessor, string suffix) : RuleProcessor(new(1, 0))

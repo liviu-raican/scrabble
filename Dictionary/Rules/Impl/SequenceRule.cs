@@ -40,7 +40,7 @@ namespace Dictionary.Rules.Impl
             {
             }
 
-            private Processor(IEnumerable<IRule> rules, RuleState?[] startingStates) : base(GetRuleState(startingStates) ?? throw new ArgumentException("Not all rules can be satisfied", nameof(rules)))
+            private Processor(IEnumerable<IRule> rules, RuleState?[] startingStates) : base(GetRuleState(startingStates) ?? throw new ArgumentException(Resources.Messages.NotAllRulesSatisfiable, nameof(rules)))
             {
                 this.rules = [.. rules];
                 this.startingStates = [.. startingStates.Select(s => s!)];

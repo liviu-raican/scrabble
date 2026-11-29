@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -28,6 +28,16 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>Never</CopyToPublishDirectory>
     </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Error messages: Messages.resx is English (neutral), Messages.ro.resx and Messages.fr.resx become satellite assemblies. -->
+    <EmbeddedResource Update="Resources\Messages.resx">
+      <GenerateSource>true</GenerateSource>
+      <StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
+      <StronglyTypedNamespace>WordFinder.Functions.Resources</StronglyTypedNamespace>
+      <StronglyTypedClassName>Messages</StronglyTypedClassName>
+    </EmbeddedResource>
   </ItemGroup>
 
 </Project>
