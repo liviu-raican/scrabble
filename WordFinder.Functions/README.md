@@ -16,7 +16,7 @@ dictionaries. Today there is one, `LOC5` (Romanian), played with the Romanian le
 | `pattern` | yes | WordFinder pattern, up to 300 characters. Case-insensitive; Romanian diacritics are folded (ă, â → A, î → I, ș → S, ț → T), since the dictionary has none. |
 | `bag.name` | yes | Dictionary to search, from `GET /api/dictionaries` (case-insensitive). It also picks the letter bag. |
 | `bag.amend` | yes | Letter → stone count in the playing bag, e.g. `{ "A": 3, "C": 0 }`. Letters left out keep their full count, so `{}` is the whole bag. `"?"` (or `"_"`) sets the blanks. Keys are normalized like `pattern`; a count must be between 0 and the letter's full count. |
-| `minValue` | no | Minimum word value. Setting `minValue` or `maxValue` switches on the value rule, which only allows words buildable from the playing bag. Without them, the bag only affects the point-value tokens (`1`..`0`). |
+| `minValue` | no | Minimum word value. Results are always limited to words buildable from the playing bag (blanks can stand for any letter). |
 | `maxValue` | no | Maximum word value. Must be at least `minValue`. |
 | `limit` | no | Maximum words returned, 1 to 10000. Default 2000. |
 
