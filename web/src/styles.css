@@ -70,5 +70,5 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; li
 }
 .values .count:focus { opacity: 1; outline: 2px solid var(--accent); border-color: transparent; }
 .values .off { opacity: 0.4; }
-.values .limit { display: flex; align-items: center; gap: 6px; margin-left: 6px; font-weight: 600; cursor: pointer; }
-.values .limit input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+
+.values .limit { width: 17px; height: 17px; margin: 0 0 0 4px; accent-color: var(--accent); cursor: pointer; }

@@ -170,10 +170,8 @@
                  [value]="bag.maxEnabled() ? bag.maxValue() : ''" [attr.aria-label]="t()['maxValue']"
                  (input)="onMaxInput(maxInput)"
                  (blur)="maxInput.value = bag.maxEnabled() ? '' + bag.maxValue() : ''">
-          <label class="limit">
-            <input type="checkbox" [checked]="bag.maxEnabled()" (change)="bag.setMaxEnabled($any($event.target).checked)">
-            <span>{{ t()['limit'] }}</span>
-          </label>
+          <input type="checkbox" class="limit" [checked]="bag.maxEnabled()" [attr.aria-label]="t()['limit']"
+                 (change)="bag.setMaxEnabled($any($event.target).checked)">
         </div>
         <button type="button" class="bag-reset" (click)="bag.reset()">{{ t()['bagReset'] }}</button>
       </div>
