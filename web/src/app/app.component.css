@@ -142,5 +142,6 @@ textarea:focus, input.pattern:focus { outline: 2px solid var(--accent); outline-
 }
 .sort:hover { color: var(--text); }
 .sort.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.words .row { display: grid; grid-template-columns: 2.6em 1fr; gap: 10px; align-items: center; }
-.words .score { text-align: right; font-size: 0.78em; color: var(--muted); }
+.words .row { display: grid; grid-template-columns: min-content 1fr; gap: 6px; align-items: center; }
+/* Exactly two digits wide (ch is measured in the score's own font). */
+.words .score { width: 2ch; text-align: right; font-size: 0.78em; color: var(--muted); }
