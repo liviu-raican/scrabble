@@ -41,7 +41,7 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
             bool truncated = false;
             try
             {
-                foreach (string word in WordQuery.Search(parsed, budget.Token))
+                foreach (WordSearch.WordFinder.ScoredWord word in WordQuery.Search(parsed, budget.Token))
                 {
                     if (count == parsed.Limit)
                     {
@@ -49,7 +49,7 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
                         break;
                     }
 
-                    await ServerSentEvents.Send(response, "word", word, aborted);
+                    await ServerSentEvents.SendJson(response, "word", new { word = word.ToString(), score = word.Value }, aborted);
                     count++;
                 }
             }

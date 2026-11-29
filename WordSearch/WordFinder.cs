@@ -19,8 +19,10 @@ public sealed class WordFinder(DawgxDictionary dictionary)
         return dictionary.FindWords(CreateRule(pattern, playingBag, minValue, maxValueRange), cancellationToken)
             .Select(word =>
             {
+                // Work out the jokers on a copy: the search itself reads playingBag, so it must not be consumed.
+                PlayingBag remaining = new(playingBag);
                 BoardStone[] stones = [.. word.Select(
-                    letter => new BoardStone(letter, !playingBag.ExtractStone(letter) && playingBag.ExtractStone(null))
+                    letter => new BoardStone(letter, !remaining.ExtractStone(letter) && remaining.ExtractStone(null))
                     )];
                 return new ScoredWord(stones, (uint)stones.Sum(stone => stone.Joker ? 0 : playingBag.FullBag.Letters[stone.Letter].Value));
             });

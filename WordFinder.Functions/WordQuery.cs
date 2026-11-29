@@ -92,16 +92,16 @@ public static class WordQuery
     /// Validates the request eagerly (throwing <see cref="BadRequestException"/>), then returns the words lazily,
     /// in the order WordFinder yields them. Errors raised mid-search also surface as <see cref="BadRequestException"/>.
     /// </summary>
-    public static IEnumerable<string> Search(Request request, CancellationToken cancellationToken = default)
+    public static IEnumerable<WordSearch.WordFinder.ScoredWord> Search(Request request, CancellationToken cancellationToken = default)
     {
         WordSearch.WordFinder finder = DictionaryCatalog.FinderFor(request.Dictionary);
         uint? range = request.MaxValue is null ? null : request.MaxValue - request.MinValue;
 
-        IEnumerator<string> enumerator = Wrap(() => finder.FindWords(request.Pattern, request.Bag, request.MinValue, range, cancellationToken).GetEnumerator());
+        IEnumerator<WordSearch.WordFinder.ScoredWord> enumerator = Wrap(() => finder.FindWords(request.Pattern, request.Bag, request.MinValue, range, cancellationToken).GetEnumerator());
         return Enumerate(enumerator);
     }
 
-    private static IEnumerable<string> Enumerate(IEnumerator<string> enumerator)
+    private static IEnumerable<T> Enumerate<T>(IEnumerator<T> enumerator)
     {
         using (enumerator)
         {

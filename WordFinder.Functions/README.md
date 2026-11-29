@@ -45,10 +45,10 @@ The response is `text/event-stream`. Words are sent the moment WordFinder finds 
 
 ```
 event: word
-data: CABAZ
+data: {"word":"CABAZ","score":22}
 
 event: word
-data: CABLA
+data: {"word":"CA(B)LA","score":4}
 
 event: done
 data: {"count":2,"truncated":false}
@@ -56,7 +56,7 @@ data: {"count":2,"truncated":false}
 
 | Event | `data` | Meaning |
 | --- | --- | --- |
-| `word` | the word, plain text | one match |
+| `word` | `{"word": "CA(B)LA", "score": 4}` | one match. Letters played with a blank are in parentheses; `score` is the sum of the letter values from the bag, blanks counting 0 |
 | `done` | `{"count": n, "truncated": bool}` | end of stream; `truncated` is true when `limit` or the 30 second time budget stopped the search |
 | `error` | `{"error": "message"}` | invalid parameters or pattern; ends the stream (HTTP status is still 200) |
 
@@ -87,7 +87,7 @@ for (;;) {
     if (line.startsWith("event: ")) event = line.slice(7);
     else if (line.startsWith("data: ")) {
       const data = line.slice(6);
-      if (event === "word") console.log(data);
+      if (event === "word") console.log(JSON.parse(data)); // { word, score }
       else console.log(event, JSON.parse(data)); // done or error: the stream ends here
     }
   }
