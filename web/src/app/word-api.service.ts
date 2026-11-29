@@ -1,9 +1,15 @@
 import { Injectable } from '@angular/core';
 import { environment } from '../environments/environment';
 
+/** Letter → stones in the bag ("?" is the blanks). */
+export type LetterCounts = Record<string, number>;
+
 export interface WordQuery {
   pattern: string;
-  letters?: string;
+  /** Dictionary name; it also picks the letter bag. */
+  dictionary: string;
+  /** Only the letters whose count differs from the full bag; {} is the whole bag. */
+  amend: LetterCounts;
   minValue?: number | null;
   maxValue?: number | null;
   limit?: number | null;
@@ -18,29 +24,44 @@ export interface WordDone {
 export class NetworkError extends Error {}
 
 /**
- * Streams words from the API's Server-Sent Events endpoint.
- *
- * Uses fetch rather than EventSource: EventSource reconnects (and reruns the search)
- * on its own and cannot be cancelled as cleanly as an AbortSignal.
+ * Talks to the WordFinder API. Results are Server-Sent Events read with fetch rather
+ * than EventSource: /api/words is a POST, and EventSource reconnects (rerunning the
+ * search) on its own and cannot be cancelled as cleanly as an AbortSignal.
  */
 @Injectable({ providedIn: 'root' })
 export class WordApiService {
-  async stream(q: WordQuery, onWord: (word: string) => void, signal?: AbortSignal): Promise<WordDone> {
-    const params = new URLSearchParams({ pattern: q.pattern });
-    if (q.letters) params.set('letters', q.letters);
-    if (q.minValue != null) params.set('minValue', String(q.minValue));
-    if (q.maxValue != null) params.set('maxValue', String(q.maxValue));
-    if (q.limit != null) params.set('limit', String(q.limit));
-    return this.streamUrl(`${environment.apiUrl}?${params}`, onWord, signal);
+  /** Dictionary name → full letter bag. */
+  async dictionaries(): Promise<Record<string, LetterCounts>> {
+    let res: Response;
+    try {
+      res = await fetch(environment.dictionariesUrl);
+    } catch {
+      throw new NetworkError('network');
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  stream(q: WordQuery, onWord: (word: string) => void, signal?: AbortSignal): Promise<WordDone> {
+    const body: Record<string, unknown> = { pattern: q.pattern, bag: { name: q.dictionary, amend: q.amend } };
+    if (q.minValue != null) body['minValue'] = q.minValue;
+    if (q.maxValue != null) body['maxValue'] = q.maxValue;
+    if (q.limit != null) body['limit'] = q.limit;
+    return this.streamUrl(environment.apiUrl, onWord, signal, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
   }
 
   /** Streams any endpoint that speaks the word/done/error SSE format. */
-  async streamUrl(url: string, onWord: (word: string) => void, signal?: AbortSignal): Promise<WordDone> {
+  async streamUrl(url: string, onWord: (word: string) => void, signal?: AbortSignal, init: RequestInit = {}): Promise<WordDone> {
     let res: Response;
     try {
       res = await fetch(url, {
+        ...init,
         signal,
-        headers: { Accept: 'text/event-stream' },
+        headers: { Accept: 'text/event-stream', ...(init.headers as Record<string, string> | undefined) },
       });
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;
@@ -84,7 +105,7 @@ export class WordApiService {
           } else if (line.startsWith('data:')) {
             data.push(line.slice(5).replace(/^ /, ''));
           }
-          // Comments (":") and other fields are ignored.
+          // Comments (": open") and other fields are ignored.
         }
       }
     } catch (e) {

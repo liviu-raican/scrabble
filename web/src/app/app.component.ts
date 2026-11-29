@@ -1,9 +1,11 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, signal } from '@angular/core';
 import { WordApiService, NetworkError } from './word-api.service';
 import { Lang, LANGS, SYNTAX, TEXT } from './i18n';
 import { AnagramSearchService, normalizeLetters } from './anagram-search.service';
+import { BagLetter, BagService } from './bag.service';
 
 type Tab = 'pattern' | 'anagram';
+const BAG_COLUMN = 10;
 const LANG_KEY = 'wordfinder.lang';
 const RESULT_LIMIT = 1000;
 
@@ -21,12 +23,21 @@ export class AppComponent {
   t = computed(() => TEXT[this.lang()]);
 
   readonly anagrams = inject(AnagramSearchService);
+  readonly bag = inject(BagService);
+  bagOpen = signal(false);
+  /** Bag letters split into columns of at most 10. */
+  bagColumns = computed(() => {
+    const ls = this.bag.letters();
+    const cols: BagLetter[][] = [];
+    for (let i = 0; i < ls.length; i += BAG_COLUMN) cols.push(ls.slice(i, i + BAG_COLUMN));
+    return cols;
+  });
   tab = signal<Tab>(location.hash === '#anagrame' ? 'anagram' : 'pattern');
 
   pattern = signal('');
   /** The API ignores nothing, so all whitespace is stripped before sending. */
   cleanPattern = computed(() => this.pattern().replace(/\s+/g, ''));
-  canSearch = computed(() => this.cleanPattern().length > 0);
+  canSearch = computed(() => this.cleanPattern().length > 0 && this.bag.dictionary() !== null);
   multiline = computed(() => this.pattern().includes('\n'));
 
   loading = signal(false);
@@ -48,6 +59,26 @@ export class AppComponent {
       document.title = this.t()['title'];
       try { localStorage.setItem(LANG_KEY, this.lang()); } catch { /* storage unavailable */ }
     });
+  }
+
+  selectDictionary(name: string) {
+    this.bag.select(name);
+    this.anagrams.restart();
+  }
+
+  lettersLabel(n: number): string {
+    return n === 1 ? this.t()['letters1'] : this.t()['lettersN'].replace('{n}', String(n));
+  }
+
+  /** Message for the dictionary list failing to load, if it did. */
+  dictionaryError(): string | null {
+    const e = this.bag.loadError();
+    return e === 'network' ? this.t()['network'] : e;
+  }
+
+  @HostListener('document:keydown.escape')
+  closeBag() {
+    this.bagOpen.set(false);
   }
 
   countLabel(n: number): string {
@@ -128,7 +159,7 @@ export class AppComponent {
     this.loading.set(true);
     try {
       const done = await this.api.stream(
-        { pattern: this.cleanPattern(), limit: RESULT_LIMIT },
+        { pattern: this.cleanPattern(), dictionary: this.bag.dictionary()!, amend: this.bag.amend(), limit: RESULT_LIMIT },
         (w) => this.queue(w),
         ctrl.signal,
       );

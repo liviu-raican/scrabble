@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { environment } from '../environments/environment';
-import { NetworkError, WordApiService, WordDone } from './word-api.service';
+import { NetworkError, WordApiService } from './word-api.service';
+import { BagService } from './bag.service';
 
 /** A run of letters in a result, either from the rack or added. */
 export interface Segment { text: string; extra: boolean; }
@@ -22,11 +23,18 @@ export function normalizeLetters(value: string): string {
 }
 
 /** One `word` event from /api/anagrams. */
-interface AnagramEvent { word: string; added: string[]; addedAt: number[]; }
+interface AnagramEvent {
+  word: string;
+  /** Positions of the added letters (newer API), or the added letters themselves (older API). */
+  added: number[] | string[];
+  /** Positions of the added letters, only sent by the older API. */
+  addedAt?: number[];
+}
 
 /** Splits a word into typed letters and added letters, using the positions the API sends. */
 export function toAnagram(e: AnagramEvent): Anagram {
-  const at = new Set(e.addedAt);
+  const positions = e.addedAt ?? (e.added as number[]);
+  const at = new Set(positions);
   const segments: Segment[] = [];
   [...e.word].forEach((c, i) => {
     const isExtra = at.has(i);
@@ -34,7 +42,7 @@ export function toAnagram(e: AnagramEvent): Anagram {
     if (last && last.extra === isExtra) last.text += c;
     else segments.push({ text: c, extra: isExtra });
   });
-  return { word: e.word, extra: e.addedAt.length, segments };
+  return { word: e.word, extra: positions.length, segments };
 }
 
 const collator = new Intl.Collator('ro');
@@ -45,6 +53,7 @@ function compare(a: Anagram, b: Anagram): number {
 @Injectable({ providedIn: 'root' })
 export class AnagramSearchService {
   private api = inject(WordApiService);
+  private bag = inject(BagService);
 
   letters = signal('');
   loading = signal(false);
@@ -65,10 +74,16 @@ export class AnagramSearchService {
   setLetters(value: string) {
     if (value === this.letters()) return;
     this.letters.set(value);
+    this.restart();
+  }
+
+  /** Searches the current letters again, e.g. after the dictionary changed. */
+  restart() {
+    const value = this.letters();
     clearTimeout(this.timer);
     this.abort?.abort();
     this.reset();
-    if (value) this.timer = setTimeout(() => this.run(value), DEBOUNCE_MS);
+    if (value && this.bag.dictionary()) this.timer = setTimeout(() => this.run(value), DEBOUNCE_MS);
   }
 
   private reset() {
@@ -87,7 +102,7 @@ export class AnagramSearchService {
     this.abort = ctrl;
     this.loading.set(true);
     try {
-      const params = new URLSearchParams({ letters: rack, limit: String(LIMIT) });
+      const params = new URLSearchParams({ dictionary: this.bag.dictionary()!, letters: rack, limit: String(LIMIT) });
       const done = await this.api.streamUrl(`${environment.anagramUrl}?${params}`, (w) => this.queue(w), ctrl.signal);
       if (ctrl.signal.aborted) return;
       this.flush();

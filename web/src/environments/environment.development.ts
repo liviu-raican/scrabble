@@ -2,4 +2,5 @@
 export const environment = {
   apiUrl: '/api/words',
   anagramUrl: '/api/anagrams',
+  dictionariesUrl: '/api/dictionaries',
 };
