@@ -2,6 +2,11 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { LetterCounts, NetworkError, WordApiService } from './word-api.service';
 
 const DICT_KEY = 'wordfinder.dictionary';
+export const VALUE_LIMIT = 99;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.round(value) || 0));
+}
 
 /** One letter in the bag editor. */
 export interface BagLetter {
@@ -38,6 +43,28 @@ export class BagService {
     }
     return amend;
   });
+
+  /** Minimum word value; 0 means no minimum. */
+  minValue = signal(0);
+  /** Maximum word value, only used while maxEnabled. */
+  maxEnabled = signal(false);
+  maxValue = signal(0);
+
+  setMin(value: number) {
+    const v = clamp(value, 0, VALUE_LIMIT);
+    this.minValue.set(v);
+    if (this.maxValue() < v) this.maxValue.set(v);
+  }
+
+  setMaxEnabled(enabled: boolean) {
+    this.maxEnabled.set(enabled);
+    // A freshly ticked maximum starts at the chosen minimum.
+    if (enabled) this.maxValue.set(this.minValue());
+  }
+
+  setMax(value: number) {
+    this.maxValue.set(clamp(value, this.minValue(), VALUE_LIMIT));
+  }
 
   constructor() {
     this.load();
@@ -78,7 +105,7 @@ export class BagService {
   }
 
   setCount(letter: string, count: number) {
-    this.update(letter, (l) => ({ ...l, count: Math.min(l.max, Math.max(1, Math.round(count) || 1)) }));
+    this.update(letter, (l) => ({ ...l, count: clamp(count, 1, l.max) }));
   }
 
   private update(letter: string, f: (l: BagLetter) => BagLetter) {

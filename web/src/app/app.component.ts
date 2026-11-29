@@ -159,7 +159,15 @@ export class AppComponent {
     this.loading.set(true);
     try {
       const done = await this.api.stream(
-        { pattern: this.cleanPattern(), dictionary: this.bag.dictionary()!, amend: this.bag.amend(), limit: RESULT_LIMIT },
+        {
+          pattern: this.cleanPattern(),
+          dictionary: this.bag.dictionary()!,
+          amend: this.bag.amend(),
+          // 0 means no minimum; sending it would still switch on the API's value rule.
+          minValue: this.bag.minValue() > 0 ? this.bag.minValue() : null,
+          maxValue: this.bag.maxEnabled() ? this.bag.maxValue() : null,
+          limit: RESULT_LIMIT,
+        },
         (w) => this.queue(w),
         ctrl.signal,
       );

@@ -157,6 +157,24 @@
         }
       </div>
       <div class="popup-foot">
+        <div class="values">
+          <label class="value" [class.off]="bag.minValue() === 0">
+            <span>{{ t()['minValue'] }}</span>
+            <input type="number" class="count" min="0" max="99" [value]="bag.minValue()"
+                   (input)="bag.setMin($any($event.target).valueAsNumber)"
+                   (blur)="$any($event.target).value = bag.minValue()">
+          </label>
+          <label class="value" [class.off]="!bag.maxEnabled()">
+            <input type="checkbox" [checked]="bag.maxEnabled()" (change)="bag.setMaxEnabled($any($event.target).checked)">
+            <span>{{ t()['maxValue'] }}</span>
+            @if (bag.maxEnabled()) {
+              <input type="number" class="count" [min]="bag.minValue()" max="99" [value]="bag.maxValue()"
+                     [attr.aria-label]="t()['maxValue']"
+                     (input)="bag.setMax($any($event.target).valueAsNumber)"
+                     (blur)="$any($event.target).value = bag.maxValue()">
+            }
+          </label>
+        </div>
         <button type="button" class="bag-reset" (click)="bag.reset()">{{ t()['bagReset'] }}</button>
       </div>
     </div>

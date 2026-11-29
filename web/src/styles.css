@@ -59,3 +59,15 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; li
   border: 1px solid var(--accent); border-radius: 8px; background: none; color: var(--accent);
 }
 .bag-reset:hover { background: var(--accent-soft); }
+
+.popup-foot { justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+.values { display: flex; gap: 22px; flex-wrap: wrap; }
+.value { display: flex; align-items: center; gap: 8px; height: 34px; font-weight: 600; cursor: pointer; }
+.value input[type=checkbox] { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.value .count {
+  width: 58px; padding: 4px 6px; font: inherit; font-family: var(--mono); font-size: 0.95rem; font-weight: 400;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text);
+}
+.value .count:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.value.off { opacity: 0.45; }
+.value.off:focus-within { opacity: 1; }
