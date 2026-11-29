@@ -75,6 +75,12 @@ export class AppComponent {
     return min > 0 ? this.t()['valueMin'].replace('{min}', String(min)) : null;
   });
 
+  /** Clearing the max box removes the limit; any number in it sets one. */
+  onMaxInput(el: HTMLInputElement) {
+    if (el.value === '') this.bag.setMaxEnabled(false);
+    else if (!Number.isNaN(el.valueAsNumber)) this.bag.setMax(el.valueAsNumber);
+  }
+
   lettersLabel(n: number): string {
     return n === 1 ? this.t()['letters1'] : this.t()['lettersN'].replace('{n}', String(n));
   }

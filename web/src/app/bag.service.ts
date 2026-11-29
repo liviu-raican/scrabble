@@ -62,7 +62,9 @@ export class BagService {
     if (enabled) this.maxValue.set(this.minValue());
   }
 
+  /** Choosing a maximum also switches the limit on. */
   setMax(value: number) {
+    this.maxEnabled.set(true);
     this.maxValue.set(clamp(value, this.minValue(), VALUE_LIMIT));
   }
 
