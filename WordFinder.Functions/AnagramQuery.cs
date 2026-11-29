@@ -10,12 +10,11 @@ namespace WordFinder.Functions;
 public static class AnagramQuery
 {
     public const int MaxAdded = 3;
-    public const int MaxLetters = 15;
 
     public sealed record Request(DawgxDictionary Dictionary, string Letters, int MaxAdded, int Limit);
 
-    /// <summary>One result. <paramref name="AddedAt"/> holds the zero-based indexes of the added letters in <paramref name="Word"/>.</summary>
-    public sealed record Anagram(string Word, char[] Added, int[] AddedAt);
+    /// <summary>One result. <paramref name="Added"/> holds the zero-based indexes of the added letters in <paramref name="Word"/>.</summary>
+    public sealed record Anagram(string Word, int[] Added);
 
     public static Request Parse(string? dictionaryName, string? letters, string? maxAdded, string? limit)
     {
@@ -30,11 +29,6 @@ public static class AnagramQuery
         }
 
         string normalized = new([.. WordQuery.Normalize(letters).Where(c => !char.IsWhiteSpace(c))]);
-        if (normalized.Length > MaxLetters)
-        {
-            throw new WordQuery.BadRequestException($"'letters' must be at most {MaxLetters} letters.");
-        }
-
         if (normalized.Any(c => c is < 'A' or > 'Z'))
         {
             throw new WordQuery.BadRequestException("'letters' may only contain letters.");
@@ -72,8 +66,7 @@ public static class AnagramQuery
     public static Anagram Describe(string word, string letters)
     {
         Dictionary<char, int> remaining = letters.GroupBy(c => c).ToDictionary(g => g.Key, g => g.Count());
-        List<char> added = [];
-        List<int> addedAt = [];
+        List<int> added = [];
         for (int i = 0; i < word.Length; i++)
         {
             char c = word[i];
@@ -83,11 +76,10 @@ public static class AnagramQuery
             }
             else
             {
-                added.Add(c);
-                addedAt.Add(i);
+                added.Add(i);
             }
         }
 
-        return new Anagram(word, [.. added], [.. addedAt]);
+        return new Anagram(word, [.. added]);
     }
 }

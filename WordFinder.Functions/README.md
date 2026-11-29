@@ -115,7 +115,7 @@ Finds every dictionary word that uses **all** the given letters, plus up to 3 ad
 | Query parameter | Required | Meaning |
 | --- | --- | --- |
 | `dictionary` | yes | Dictionary to search, from `GET /api/dictionaries` (case-insensitive), e.g. `LOC5`. |
-| `letters` | yes | 1 to 15 letters, e.g. `casă`. Uppercased and diacritic-folded like `pattern`; whitespace is ignored; anything other than A–Z is rejected. |
+| `letters` | yes | One or more letters, e.g. `casă`, with no maximum: more letters than the dictionary's longest word just return no words. Uppercased and diacritic-folded like `pattern`; whitespace is ignored; anything other than A–Z is rejected. |
 | `maxAdded` | no | How many letters may be added, 0 to 3. Default 3. `0` gives exact anagrams only. |
 | `limit` | no | Maximum words returned, 1 to 10000. Default 2000. |
 
@@ -125,13 +125,13 @@ Same SSE stream as `/api/words`, except that each `word` event carries JSON:
 
 ```
 event: word
-data: {"word":"CASA","added":[],"addedAt":[]}
+data: {"word":"CASA","added":[]}
 
 event: word
-data: {"word":"ACASA","added":["A"],"addedAt":[4]}
+data: {"word":"ACASA","added":[4]}
 
 event: word
-data: {"word":"ABSCISA","added":["B","I","S"],"addedAt":[1,4,5]}
+data: {"word":"ABSCISA","added":[1,4,5]}
 
 event: done
 data: {"count":3,"truncated":false}
@@ -140,8 +140,7 @@ data: {"count":3,"truncated":false}
 | Field | Meaning |
 | --- | --- |
 | `word` | the word, uppercase without diacritics |
-| `added` | the letters added to the given ones, in word order; `added.length` is how many were added (0 means an exact anagram) |
-| `addedAt` | zero-based positions of those letters in `word`, for highlighting. When a letter repeats, the given letters are matched left to right, so the later occurrences count as added (`CASA` + `A` → `ACASA`, position 4). |
+| `added` | zero-based positions in `word` of the letters added to the given ones, ascending; the added letter is `word[i]`, and `added.length` is how many were added (empty means an exact anagram). When a letter repeats, the given letters are matched left to right, so the later occurrences count as added (`CASA` + `A` → `ACASA`, position 4). |
 
 `done` and `error` events are exactly as for `/api/words`. Words arrive in dictionary traversal order (roughly
 alphabetical), not grouped by how many letters were added; sort on the client if needed.

@@ -7,7 +7,7 @@ namespace WordFinder.Functions;
 /// <summary>
 /// GET /api/anagrams?dictionary=...&amp;letters=...&amp;maxAdded=...&amp;limit=...
 /// Streams every word that uses all the given letters plus 0 to <c>maxAdded</c> extra ones, as Server-Sent Events:
-/// one <c>word</c> event per word (JSON <c>{word, added, addedAt}</c>), then a single <c>done</c> or <c>error</c> event.
+/// one <c>word</c> event per word (JSON <c>{word, added}</c>, <c>added</c> being the positions of the added letters), then a single <c>done</c> or <c>error</c> event.
 /// </summary>
 public sealed class AnagramsFunction(ILogger<AnagramsFunction> logger)
 {
