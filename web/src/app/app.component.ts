@@ -66,6 +66,15 @@ export class AppComponent {
     this.anagrams.restart();
   }
 
+  /** Small line under the letter count: the value filter, if any. */
+  valueCaption = computed(() => {
+    const min = this.bag.minValue();
+    if (this.bag.maxEnabled()) {
+      return this.t()['valueRange'].replace('{min}', String(min)).replace('{max}', String(this.bag.maxValue()));
+    }
+    return min > 0 ? this.t()['valueMin'].replace('{min}', String(min)) : null;
+  });
+
   lettersLabel(n: number): string {
     return n === 1 ? this.t()['letters1'] : this.t()['lettersN'].replace('{n}', String(n));
   }

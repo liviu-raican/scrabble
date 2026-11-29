@@ -67,6 +67,8 @@ textarea:focus, input.pattern:focus { outline: 2px solid var(--accent); outline-
 }
 .send:disabled, .bag-button:disabled { opacity: 0.45; cursor: not-allowed; }
 .bag-button { background: var(--accent-soft); border-color: var(--accent-soft); color: var(--accent); }
+.bag-button { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+.bag-button small { font-size: 0.72rem; font-weight: 500; color: var(--muted); }
 .bag-button:hover:not(:disabled) { border-color: var(--accent); }
 .reduced { color: var(--extra) !important; font-style: italic; }
 

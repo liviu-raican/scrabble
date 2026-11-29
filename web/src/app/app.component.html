@@ -36,8 +36,10 @@
                   [placeholder]="t()['placeholder']" [attr.aria-label]="t()['placeholder']"
                   spellcheck="false" autocomplete="off" autocapitalize="characters" autofocus></textarea>
         <div class="actions" [class.stacked]="multiline()">
-          <button type="button" class="bag-button" [class.reduced]="bag.total() < bag.fullTotal()"
-                  [disabled]="!bag.letters().length" (click)="bagOpen.set(true)">{{ lettersLabel(bag.total()) }}</button>
+          <button type="button" class="bag-button" [disabled]="!bag.letters().length" (click)="bagOpen.set(true)">
+            <span [class.reduced]="bag.total() < bag.fullTotal()">{{ lettersLabel(bag.total()) }}</span>
+            @if (valueCaption(); as caption) { <small>{{ caption }}</small> }
+          </button>
           <button type="button" class="send" [disabled]="!canSearch()" (click)="search()">{{ t()['search'] }}</button>
         </div>
       </div>
