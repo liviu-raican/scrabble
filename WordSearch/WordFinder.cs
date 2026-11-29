@@ -3,6 +3,7 @@ using Dictionary.Rules;
 using Dictionary.Rules.Impl;
 using Scrabble.Game;
 using Scrabble.Rule;
+using static Scrabble.Game.PlayedWord;
 
 namespace WordSearch;
 
@@ -10,15 +11,22 @@ public sealed class WordFinder(DawgxDictionary dictionary)
 {
     private readonly DawgxDictionary dictionary = dictionary ?? throw new ArgumentNullException(nameof(dictionary));
 
-    public IEnumerable<string> FindWords(string pattern, PlayingBag playingBag, uint minValue = 0, uint? maxValueRange = null, CancellationToken cancellationToken = default)
+    public IEnumerable<ScoredWord> FindWords(string pattern, PlayingBag playingBag, uint minValue = 0, uint? maxValueRange = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pattern);
         ArgumentNullException.ThrowIfNull(playingBag);
 
-        return dictionary.FindWords(CreateRule(pattern, playingBag, minValue, maxValueRange), cancellationToken);
+        return dictionary.FindWords(CreateRule(pattern, playingBag, minValue, maxValueRange), cancellationToken)
+            .Select(word =>
+            {
+                BoardStone[] stones = [.. word.Select(
+                    letter => new BoardStone(letter, !playingBag.ExtractStone(letter) && playingBag.ExtractStone(null))
+                    )];
+                return new ScoredWord(stones, (uint)stones.Sum(stone => stone.Joker ? 0 : playingBag.FullBag.Letters[stone.Letter].Value));
+            });
     }
 
-    private IRule CreateRule(string pattern, PlayingBag playingBag, uint minValue, uint? maxValueRange)
+    private AllRule CreateRule(string pattern, PlayingBag playingBag, uint minValue, uint? maxValueRange)
     {
         ArgumentNullException.ThrowIfNull(pattern);
         ArgumentNullException.ThrowIfNull(playingBag);
@@ -225,5 +233,10 @@ public sealed class WordFinder(DawgxDictionary dictionary)
         private static bool IsExpressionEnd(char current) => current is ')' or ']' or '|' or '&';
 
         private FormatException Error(string message) => new($"Invalid word pattern at position {position}: {message}");
+    }
+
+    public sealed record ScoredWord(BoardStone[] Stones, uint Value)
+    {
+        override public string ToString() => string.Concat(Stones.Select(stone => stone.Joker ? $"({stone.Letter})" : stone.Letter.ToString()));
     }
 }
