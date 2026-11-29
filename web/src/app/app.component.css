@@ -58,7 +58,7 @@ textarea:focus, input.pattern:focus { outline: 2px solid var(--accent); outline-
 }
 
 .actions { display: flex; gap: 10px; flex: none; }
-.actions.stacked { flex-direction: column-reverse; }
+.actions.stacked { flex-direction: column-reverse; align-items: flex-end; }
 
 .send, .bag-button {
   flex: none; height: var(--control-h); width: 132px; padding: 0 10px;
@@ -71,6 +71,8 @@ textarea:focus, input.pattern:focus { outline: 2px solid var(--accent); outline-
 .bag-button small { font-size: 0.72rem; font-weight: 500; color: var(--muted); }
 .bag-button:hover:not(:disabled) { border-color: var(--accent); }
 .reduced { color: var(--extra) !important; font-style: italic; }
+/* Search is a square icon button, so the pattern box keeps the room. */
+.send { width: var(--control-h); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 
 .status { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; min-height: 1.6em; margin: 14px 2px 8px; color: var(--muted); }
 .status strong { color: var(--text); }
@@ -129,7 +131,7 @@ textarea:focus, input.pattern:focus { outline: 2px solid var(--accent); outline-
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; padding: 16px; min-height: 0; }
   .results { min-height: 300px; flex: none; height: 50vh; }
-  .send { min-width: 0; padding: 0 16px; }
+  .bag-button { width: auto; min-width: 92px; padding: 0 12px; }
 }
 
 /* Pattern results: score column, then the word */

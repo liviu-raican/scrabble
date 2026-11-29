@@ -40,7 +40,13 @@
             <span [class.reduced]="bag.total() < bag.fullTotal()">{{ lettersLabel(bag.total()) }}</span>
             @if (valueCaption(); as caption) { <small>{{ caption }}</small> }
           </button>
-          <button type="button" class="send" [disabled]="!canSearch()" (click)="search()">{{ t()['search'] }}</button>
+          <button type="button" class="send" [disabled]="!canSearch()" (click)="search()"
+                  [attr.aria-label]="t()['search']" [title]="t()['search']">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+              <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/>
+              <path d="M15.5 15.5 21 21" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+            </svg>
+          </button>
         </div>
       </div>
 
