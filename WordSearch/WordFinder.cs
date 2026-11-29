@@ -148,7 +148,7 @@ public sealed class WordFinder(DawgxDictionary dictionary)
             };
         }
 
-        private IRule ParseLengthRule()
+        private LengthRule ParseLengthRule()
         {
             position++;
             uint? minimum = ParseLengthValue();
@@ -169,7 +169,7 @@ public sealed class WordFinder(DawgxDictionary dictionary)
                 }
 
                 uint minLength = minimum ?? 0;
-                uint range = maximum is null ? RuleState.Rangeless : maximum.Value - minLength;
+                uint? range = maximum is null ? null : maximum.Value - minLength;
                 return new LengthRule(minLength, range);
             }
 
