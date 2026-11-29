@@ -14,8 +14,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Scrabble\Scrabble.csproj" />
-    <ProjectReference Include="..\Dictionary\Dictionary.csproj" />
+    <ProjectReference Include="..\..\Scrabble\Scrabble.csproj" />
+    <ProjectReference Include="..\..\Dictionary\Dictionary.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,7 +23,7 @@
     <EmbeddedResource Update="Resources\Messages.resx">
       <GenerateSource>true</GenerateSource>
       <StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
-      <StronglyTypedNamespace>Scrabble.RO.Resources</StronglyTypedNamespace>
+      <StronglyTypedNamespace>Scrabble.DE.Resources</StronglyTypedNamespace>
       <StronglyTypedClassName>Messages</StronglyTypedClassName>
     </EmbeddedResource>
   </ItemGroup>
