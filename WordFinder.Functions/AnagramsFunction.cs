@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace WordFinder.Functions;
 
 /// <summary>
-/// GET /api/anagrams?letters=...&amp;maxAdded=...&amp;limit=...
+/// GET /api/anagrams?dictionary=...&amp;letters=...&amp;maxAdded=...&amp;limit=...
 /// Streams every word that uses all the given letters plus 0 to <c>maxAdded</c> extra ones, as Server-Sent Events:
 /// one <c>word</c> event per word (JSON <c>{word, added, addedAt}</c>), then a single <c>done</c> or <c>error</c> event.
 /// </summary>
@@ -25,7 +25,7 @@ public sealed class AnagramsFunction(ILogger<AnagramsFunction> logger)
             // Send headers now, so the client sees the stream open and can drop it before the first match.
             await ServerSentEvents.StartAsync(response, aborted);
 
-            AnagramQuery.Request parsed = AnagramQuery.Parse(query["letters"], query["maxAdded"], query["limit"]);
+            AnagramQuery.Request parsed = AnagramQuery.Parse(query["dictionary"], query["letters"], query["maxAdded"], query["limit"]);
 
             // The search stops when the client disconnects or the time budget runs out, even between matches.
             using CancellationTokenSource budget = CancellationTokenSource.CreateLinkedTokenSource(aborted);

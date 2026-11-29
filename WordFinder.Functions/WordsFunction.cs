@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
@@ -5,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace WordFinder.Functions;
 
 /// <summary>
-/// GET /api/words?pattern=...&amp;letters=...&amp;minValue=...&amp;maxValue=...&amp;limit=...
+/// POST /api/words with a JSON body <c>{ pattern, bag: { name, amend }, minValue?, maxValue?, limit? }</c> (see <see cref="WordQuery.Body"/>).
 /// Streams matches as Server-Sent Events, one <c>word</c> event per word as soon as WordFinder yields it,
 /// then a single <c>done</c> event, or an <c>error</c> event if the request or pattern is invalid.
 /// </summary>
@@ -13,22 +14,25 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
 {
     public static readonly TimeSpan TimeBudget = TimeSpan.FromSeconds(30);
 
+    private const int MaxBodyBytes = 16 * 1024;
+
     [Function("words")]
     public async Task Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "words")] HttpRequest request)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "words")] HttpRequest request)
     {
         HttpResponse response = request.HttpContext.Response;
         CancellationToken aborted = request.HttpContext.RequestAborted;
 
-        IQueryCollection query = request.Query;
+        string? pattern = null;
         int count = 0;
         try
         {
             // Send headers now, so the client sees the stream open and can drop it before the first match.
             await ServerSentEvents.StartAsync(response, aborted);
 
-            WordQuery.Request parsed = WordQuery.Parse(
-                query["pattern"], query["letters"], query["minValue"], query["maxValue"], query["limit"]);
+            WordQuery.Body? body = await ReadBody(request, aborted);
+            pattern = body?.Pattern;
+            WordQuery.Request parsed = WordQuery.Parse(body);
 
             // The search stops when the client disconnects or the time budget runs out, even between matches.
             using CancellationTokenSource budget = CancellationTokenSource.CreateLinkedTokenSource(aborted);
@@ -66,8 +70,25 @@ public sealed class WordsFunction(ILogger<WordsFunction> logger)
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Word search failed for pattern {Pattern} after {Count} words", query["pattern"].ToString(), count);
+            logger.LogError(ex, "Word search failed for pattern {Pattern} after {Count} words", pattern, count);
             await ServerSentEvents.SendJson(response, "error", new { error = "The search failed." }, aborted);
+        }
+    }
+
+    private static async Task<WordQuery.Body?> ReadBody(HttpRequest request, CancellationToken cancellationToken)
+    {
+        if (request.ContentLength > MaxBodyBytes)
+        {
+            throw new WordQuery.BadRequestException($"The request body must be at most {MaxBodyBytes} bytes.");
+        }
+
+        try
+        {
+            return await JsonSerializer.DeserializeAsync<WordQuery.Body>(request.Body, ServerSentEvents.Json, cancellationToken);
+        }
+        catch (JsonException ex)
+        {
+            throw new WordQuery.BadRequestException($"The request body is not valid JSON: {ex.Message}", ex);
         }
     }
 }

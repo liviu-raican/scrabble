@@ -1,9 +1,21 @@
 import { Injectable } from '@angular/core';
 import { environment } from '../environments/environment';
 
+/** The dictionary searched when the caller doesn't pick one (see GET /api/dictionaries). */
+export const DEFAULT_DICTIONARY = 'LOC5';
+
+/**
+ * The playing bag: a dictionary name (which also picks its letter bag) and per-letter stone counts.
+ * Letters left out of `amend` keep their full count, so `{}` is the whole bag. `"?"` is the blank count.
+ */
+export interface Bag {
+  name: string;
+  amend: Record<string, number>;
+}
+
 export interface WordQuery {
   pattern: string;
-  letters?: string;
+  bag?: Bag;
   minValue?: number | null;
   maxValue?: number | null;
   limit?: number | null;
@@ -26,21 +38,28 @@ export class NetworkError extends Error {}
 @Injectable({ providedIn: 'root' })
 export class WordApiService {
   async stream(q: WordQuery, onWord: (word: string) => void, signal?: AbortSignal): Promise<WordDone> {
-    const params = new URLSearchParams({ pattern: q.pattern });
-    if (q.letters) params.set('letters', q.letters);
-    if (q.minValue != null) params.set('minValue', String(q.minValue));
-    if (q.maxValue != null) params.set('maxValue', String(q.maxValue));
-    if (q.limit != null) params.set('limit', String(q.limit));
-    return this.streamUrl(`${environment.apiUrl}?${params}`, onWord, signal);
+    const body = {
+      pattern: q.pattern,
+      bag: q.bag ?? { name: DEFAULT_DICTIONARY, amend: {} },
+      minValue: q.minValue ?? undefined,
+      maxValue: q.maxValue ?? undefined,
+      limit: q.limit ?? undefined,
+    };
+    return this.streamUrl(environment.apiUrl, onWord, signal, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
   }
 
-  /** Streams any endpoint that speaks the word/done/error SSE format. */
-  async streamUrl(url: string, onWord: (word: string) => void, signal?: AbortSignal): Promise<WordDone> {
+  /** Streams any endpoint that speaks the word/done/error SSE format (GET unless `init` says otherwise). */
+  async streamUrl(url: string, onWord: (word: string) => void, signal?: AbortSignal, init: RequestInit = {}): Promise<WordDone> {
     let res: Response;
     try {
       res = await fetch(url, {
+        ...init,
         signal,
-        headers: { Accept: 'text/event-stream' },
+        headers: { ...(init.headers as Record<string, string> | undefined), Accept: 'text/event-stream' },
       });
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;

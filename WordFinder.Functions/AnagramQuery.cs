@@ -1,5 +1,5 @@
+using Dictionary;
 using Dictionary.Rules.Impl;
-using Scrabble.RO;
 
 namespace WordFinder.Functions;
 
@@ -12,13 +12,18 @@ public static class AnagramQuery
     public const int MaxAdded = 3;
     public const int MaxLetters = 15;
 
-    public sealed record Request(string Letters, int MaxAdded, int Limit);
+    public sealed record Request(DawgxDictionary Dictionary, string Letters, int MaxAdded, int Limit);
 
     /// <summary>One result. <paramref name="AddedAt"/> holds the zero-based indexes of the added letters in <paramref name="Word"/>.</summary>
     public sealed record Anagram(string Word, char[] Added, int[] AddedAt);
 
-    public static Request Parse(string? letters, string? maxAdded, string? limit)
+    public static Request Parse(string? dictionaryName, string? letters, string? maxAdded, string? limit)
     {
+        if (string.IsNullOrWhiteSpace(dictionaryName) || !DictionaryCatalog.ByName.TryGetValue(dictionaryName.Trim(), out DawgxDictionary? dictionary))
+        {
+            throw new WordQuery.BadRequestException($"'dictionary' must be one of: {string.Join(", ", DictionaryCatalog.ByName.Keys)}.");
+        }
+
         if (string.IsNullOrWhiteSpace(letters))
         {
             throw new WordQuery.BadRequestException("Query parameter 'letters' is required.");
@@ -47,7 +52,7 @@ public static class AnagramQuery
                 ? parsedLimit
                 : throw new WordQuery.BadRequestException($"'limit' must be between 1 and {WordQuery.MaxLimit}.");
 
-        return new Request(normalized, added, take);
+        return new Request(dictionary, normalized, added, take);
     }
 
     /// <summary>Returns the anagrams lazily, in the order the dictionary traversal yields them (roughly alphabetical).</summary>
@@ -57,7 +62,7 @@ public static class AnagramQuery
             new MandatoryLettersRule(request.Letters),
             new LengthRule((uint)request.Letters.Length, (uint)request.MaxAdded));
 
-        return RomanianGame.Dictionary.FindWords(rule, cancellationToken).Select(word => Describe(word, request.Letters));
+        return request.Dictionary.FindWords(rule, cancellationToken).Select(word => Describe(word, request.Letters));
     }
 
     /// <summary>

@@ -1,21 +1,25 @@
 # WordFinder API
 
-HTTP-triggered Azure Function (isolated worker, .NET 10) that exposes `WordSearch.WordFinder`
-over the embedded Romanian dictionary.
+HTTP-triggered Azure Functions (isolated worker, .NET 10) that expose `WordSearch.WordFinder` over the embedded
+dictionaries. Today there is one, `LOC5` (Romanian), played with the Romanian letter bag.
 
 ## Endpoint
 
-`GET https://liviu-wordfinder.azurewebsites.net/api/words`
+`POST https://liviu-wordfinder.azurewebsites.net/api/words` with a JSON body (`Content-Type: application/json`):
 
-| Query parameter | Required | Meaning |
+```json
+{ "pattern": "{5}&C*", "bag": { "name": "LOC5", "amend": { "A": 3, "?": 0 } }, "limit": 1000 }
+```
+
+| Field | Required | Meaning |
 | --- | --- | --- |
 | `pattern` | yes | WordFinder pattern, up to 300 characters. Case-insensitive; Romanian diacritics are folded (ă, â → A, î → I, ș → S, ț → T), since the dictionary has none. |
-| `letters` | no | The stones available, e.g. `CASA?`, normalized like `pattern`. `?` or `_` is a blank. Omit to use the full Romanian bag. |
-| `minValue` | no | Minimum word value. Setting `minValue` or `maxValue` switches on the value rule, which only allows words buildable from `letters`. Without them, `letters` only affects the point-value tokens (`1`..`0`), so `pattern=*&letters=CASA` returns any word. |
+| `bag.name` | yes | Dictionary to search, from `GET /api/dictionaries` (case-insensitive). It also picks the letter bag. |
+| `bag.amend` | yes | Letter → stone count in the playing bag, e.g. `{ "A": 3, "C": 0 }`. Letters left out keep their full count, so `{}` is the whole bag. `"?"` (or `"_"`) sets the blanks. Keys are normalized like `pattern`; a count must be between 0 and the letter's full count. |
+| `minValue` | no | Minimum word value. Setting `minValue` or `maxValue` switches on the value rule, which only allows words buildable from the playing bag. Without them, the bag only affects the point-value tokens (`1`..`0`). |
 | `maxValue` | no | Maximum word value. Must be at least `minValue`. |
 | `limit` | no | Maximum words returned, 1 to 10000. Default 2000. |
 
-Remember to URL-encode the pattern (`encodeURIComponent`), since it uses `&`, `#`, `?`, `+` and `/`.
 
 ### Pattern syntax
 
@@ -56,35 +60,61 @@ data: {"count":2,"truncated":false}
 | `done` | `{"count": n, "truncated": bool}` | end of stream; `truncated` is true when `limit` or the 30 second time budget stopped the search |
 | `error` | `{"error": "message"}` | invalid parameters or pattern; ends the stream (HTTP status is still 200) |
 
-Every stream starts with an SSE comment line, `: open`, sent right away so the connection opens before the first match. `EventSource` ignores it; a hand-written `fetch` parser should skip lines starting with `:`. Closing the connection (`EventSource.close()` or aborting the fetch) stops the search on the server within moments, even while it is finding nothing.
+Every stream starts with an SSE comment line, `: open`, sent right away so the connection opens before the first match; skip lines starting with `:`. Exactly one `done` or `error` event ends every stream. Aborting the request stops the search on the server within moments, even while it is finding nothing.
 
-Exactly one `done` or `error` event ends every stream. **Close the `EventSource` on either one**, otherwise the
-browser reconnects and runs the search again.
+Because `/api/words` is a POST, `EventSource` (GET only) can't call it: read the stream with `fetch`.
 
 ### Example
 
 ```js
-const url = new URL("https://liviu-wordfinder.azurewebsites.net/api/words");
-url.searchParams.set("pattern", "{5}&C*");
-const source = new EventSource(url);
-source.addEventListener("word", e => console.log(e.data));
-source.addEventListener("done", e => { source.close(); console.log(JSON.parse(e.data)); });
-source.addEventListener("error", e => { source.close(); if (e.data) console.error(JSON.parse(e.data).error); });
+const controller = new AbortController(); // controller.abort() cancels the search
+const res = await fetch("https://liviu-wordfinder.azurewebsites.net/api/words", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ pattern: "{5}&C*", bag: { name: "LOC5", amend: {} } }),
+  signal: controller.signal,
+});
+const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+let buffer = "", event = "";
+for (;;) {
+  const { value, done } = await reader.read();
+  if (done) break;
+  buffer += value;
+  let nl;
+  while ((nl = buffer.indexOf("\n")) >= 0) {
+    const line = buffer.slice(0, nl);
+    buffer = buffer.slice(nl + 1);
+    if (line.startsWith("event: ")) event = line.slice(7);
+    else if (line.startsWith("data: ")) {
+      const data = line.slice(6);
+      if (event === "word") console.log(data);
+      else console.log(event, JSON.parse(data)); // done or error: the stream ends here
+    }
+  }
+}
 ```
 
-`EventSource` fires its own `error` event (without `data`) on network failures, hence the `e.data` check.
+## Dictionaries endpoint
+
+`GET https://liviu-wordfinder.azurewebsites.net/api/dictionaries` lists the dictionaries `bag.name` accepts, each with
+the stone count of every letter in its bag (`"?"` is the blanks):
+
+```json
+{ "LOC5": { "A": 11, "B": 2, "C": 5, "D": 4, "...": 0, "Z": 1, "?": 2 } }
+```
 
 CORS allows `liviuraican.ro` and `www.liviuraican.ro` (http and https).
 
 ## Anagrams endpoint
 
-`GET https://liviu-wordfinder.azurewebsites.net/api/anagrams`
+`GET https://liviu-wordfinder.azurewebsites.net/api/anagrams?dictionary=LOC5&letters=casa`
 
 Finds every dictionary word that uses **all** the given letters, plus up to 3 additional letters. Internally this is
 `AllRule(MandatoryLettersRule(letters), LengthRule(N, maxAdded))`, where N is the number of letters.
 
 | Query parameter | Required | Meaning |
 | --- | --- | --- |
+| `dictionary` | yes | Dictionary to search, from `GET /api/dictionaries` (case-insensitive), e.g. `LOC5`. |
 | `letters` | yes | 1 to 15 letters, e.g. `casă`. Uppercased and diacritic-folded like `pattern`; whitespace is ignored; anything other than A–Z is rejected. |
 | `maxAdded` | no | How many letters may be added, 0 to 3. Default 3. `0` gives exact anagrams only. |
 | `limit` | no | Maximum words returned, 1 to 10000. Default 2000. |

@@ -1,50 +1,91 @@
+using Dictionary;
+using Scrabble.Definition;
 using Scrabble.Game;
-using Scrabble.RO;
 
 namespace WordFinder.Functions;
 
-/// <summary>Runs a WordFinder pattern search against the Romanian dictionary.</summary>
+/// <summary>Runs a WordFinder pattern search against one of the <see cref="DictionaryCatalog"/> dictionaries.</summary>
 public static class WordQuery
 {
     public const int DefaultLimit = 2000;
     public const int MaxLimit = 10000;
     public const int MaxPatternLength = 300;
 
-    private static readonly WordSearch.WordFinder Finder = new(RomanianGame.Dictionary);
+    /// <summary>The <c>amend</c> and <c>/api/dictionaries</c> key for blanks.</summary>
+    public const string BlankKey = "?";
 
-    public sealed record Request(string Pattern, string? Letters, uint MinValue, uint? MaxValue, int Limit);
+    /// <summary>JSON body of <c>POST /api/words</c>.</summary>
+    public sealed class Body
+    {
+        public string? Pattern { get; set; }
+        public BagBody? Bag { get; set; }
+        public uint? MinValue { get; set; }
+        public uint? MaxValue { get; set; }
+        public int? Limit { get; set; }
+    }
+
+    /// <summary>
+    /// <c>name</c> picks the dictionary (and so its letter bag). <c>amend</c> maps letters to the number of those stones
+    /// in the playing bag; letters it leaves out keep their full count, so <c>{}</c> is the whole bag.
+    /// </summary>
+    public sealed class BagBody
+    {
+        public string? Name { get; set; }
+        public Dictionary<string, int>? Amend { get; set; }
+    }
+
+    public sealed record Request(string Pattern, DawgxDictionary Dictionary, PlayingBag Bag, uint MinValue, uint? MaxValue, int Limit);
 
     /// <summary>Validation or pattern errors that should be reported to the caller as HTTP 400.</summary>
     public sealed class BadRequestException(string message, Exception? inner = null) : Exception(message, inner);
 
-    public static Request Parse(string? pattern, string? letters, string? minValue, string? maxValue, string? limit)
+    public static Request Parse(Body? body)
     {
-        if (string.IsNullOrWhiteSpace(pattern))
+        if (body is null)
         {
-            throw new BadRequestException("Query parameter 'pattern' is required.");
+            throw new BadRequestException("A JSON body is required.");
         }
 
-        pattern = Normalize(pattern.Trim());
+        if (string.IsNullOrWhiteSpace(body.Pattern))
+        {
+            throw new BadRequestException("'pattern' is required.");
+        }
+
+        string pattern = Normalize(body.Pattern.Trim());
         if (pattern.Length > MaxPatternLength)
         {
             throw new BadRequestException($"'pattern' must be at most {MaxPatternLength} characters.");
         }
 
-        uint min = ParseUInt(minValue, "minValue") ?? 0;
-        uint? max = ParseUInt(maxValue, "maxValue");
-        if (max is not null && max < min)
+        uint min = body.MinValue ?? 0;
+        if (body.MaxValue is not null && body.MaxValue < min)
         {
             throw new BadRequestException("'maxValue' cannot be lower than 'minValue'.");
         }
 
-        int take = (int?)ParseUInt(limit, "limit") ?? DefaultLimit;
+        int take = body.Limit ?? DefaultLimit;
         if (take < 1 || take > MaxLimit)
         {
             throw new BadRequestException($"'limit' must be between 1 and {MaxLimit}.");
         }
 
-        letters = string.IsNullOrWhiteSpace(letters) ? null : Normalize(letters.Trim());
-        return new Request(pattern, letters, min, max, take);
+        if (body.Bag is null)
+        {
+            throw new BadRequestException("'bag' is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(body.Bag.Name) || !DictionaryCatalog.ByName.TryGetValue(body.Bag.Name.Trim(), out DawgxDictionary? dictionary))
+        {
+            throw new BadRequestException($"'bag.name' must be one of: {string.Join(", ", DictionaryCatalog.ByName.Keys)}.");
+        }
+
+        if (body.Bag.Amend is null)
+        {
+            throw new BadRequestException("'bag.amend' is required (use {} for the full bag).");
+        }
+
+        PlayingBag bag = CreateBag(DictionaryCatalog.BagFor(dictionary), body.Bag.Amend);
+        return new Request(pattern, dictionary, bag, min, body.MaxValue, take);
     }
 
     /// <summary>
@@ -53,10 +94,10 @@ public static class WordQuery
     /// </summary>
     public static IEnumerable<string> Search(Request request, CancellationToken cancellationToken = default)
     {
-        PlayingBag bag = CreateBag(request.Letters);
+        WordSearch.WordFinder finder = DictionaryCatalog.FinderFor(request.Dictionary);
         uint? range = request.MaxValue is null ? null : request.MaxValue - request.MinValue;
 
-        IEnumerator<string> enumerator = Wrap(() => Finder.FindWords(request.Pattern, bag, request.MinValue, range, cancellationToken).GetEnumerator());
+        IEnumerator<string> enumerator = Wrap(() => finder.FindWords(request.Pattern, request.Bag, request.MinValue, range, cancellationToken).GetEnumerator());
         return Enumerate(enumerator);
     }
 
@@ -84,24 +125,47 @@ public static class WordQuery
     }
 
     /// <summary>
-    /// No letters means the full Romanian bag. Otherwise each character is a stone, with '?' or '_' as a blank.
+    /// The full <paramref name="letterBag"/>, with the count of every letter named in <paramref name="amend"/> replaced.
+    /// Keys are single letters (case and diacritics are normalized) or <see cref="BlankKey"/> for blanks.
     /// </summary>
-    private static PlayingBag CreateBag(string? letters)
+    private static PlayingBag CreateBag(LetterBag letterBag, Dictionary<string, int> amend)
     {
-        if (letters is null)
+        if (amend.Count == 0)
         {
-            return new PlayingBag(RomanianGame.Bag);
+            return new PlayingBag(letterBag);
         }
 
-        List<char?> stones = [.. letters.Where(c => !char.IsWhiteSpace(c)).Select(c => c is '?' or '_' ? (char?)null : c)];
-        try
+        Dictionary<char, uint> letterCounts = letterBag.Letters.ToDictionary(letter => letter.Key, letter => letter.Value.Count);
+        uint blanks = letterBag.Jokers;
+
+        foreach ((string rawKey, int count) in amend)
         {
-            return new PlayingBag(RomanianGame.Bag, stones);
+            string key = Normalize(rawKey.Trim());
+            bool isBlank = key is BlankKey or "_";
+            if (!isBlank && (key.Length != 1 || !letterCounts.ContainsKey(key[0])))
+            {
+                throw new BadRequestException($"'bag.amend' key '{rawKey}' is not a letter in this bag.");
+            }
+
+            uint full = isBlank ? letterBag.Jokers : letterBag.Letters[key[0]].Count;
+            if (count < 0 || count > full)
+            {
+                throw new BadRequestException($"'bag.amend.{rawKey}' must be between 0 and {full}.");
+            }
+
+            if (isBlank)
+            {
+                blanks = (uint)count;
+            }
+            else
+            {
+                letterCounts[key[0]] = (uint)count;
+            }
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            throw new BadRequestException("'letters' contains stones that are not available in the Romanian bag.", ex);
-        }
+
+        List<char?> stones = [.. letterCounts.SelectMany(entry => Enumerable.Repeat<char?>(entry.Key, (int)entry.Value))];
+        stones.AddRange(Enumerable.Repeat<char?>(null, (int)blanks));
+        return new PlayingBag(letterBag, stones);
     }
 
     /// <summary>
@@ -121,17 +185,5 @@ public static class WordQuery
         }
 
         return builder.ToString().Normalize(System.Text.NormalizationForm.FormC);
-    }
-
-    private static uint? ParseUInt(string? value, string name)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        return uint.TryParse(value, out uint parsed)
-            ? parsed
-            : throw new BadRequestException($"'{name}' must be a non-negative integer.");
     }
 }
