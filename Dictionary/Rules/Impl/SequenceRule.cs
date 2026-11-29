@@ -25,7 +25,9 @@ namespace Dictionary.Rules.Impl
 
             private static RuleState GetNonNullRuleState(IEnumerable<RuleState> innerStates)
             {
-                return new(MinChars: (uint)innerStates.Sum(s => s.MinChars), MaxRange: (uint)innerStates.Sum(s => s.MaxRange));
+                // A null range is unbounded, and so is a sum of ranges that no longer fits in a uint.
+                ulong? maxRange = innerStates.Aggregate((ulong?)0, (sum, s) => sum is null || s.MaxRange is null ? null : sum + s.MaxRange.Value);
+                return new(MinChars: (uint)innerStates.Sum(s => s.MinChars), MaxRange: maxRange is null or >= uint.MaxValue ? null : (uint)maxRange);
             }
 
             private readonly IRule[] rules;
