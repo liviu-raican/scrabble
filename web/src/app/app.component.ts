@@ -1,9 +1,12 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, signal } from '@angular/core';
 import { WordApiService, NetworkError } from './word-api.service';
 import { Lang, LANGS, SYNTAX, TEXT } from './i18n';
 import { AnagramSearchService, normalizeLetters } from './anagram-search.service';
+import { BagLetter, BagService } from './bag.service';
+import { FoundWord, byScore, byWord, insertSorted, parseFoundWord } from './word-result';
 
 type Tab = 'pattern' | 'anagram';
+const BAG_COLUMN = 10;
 const LANG_KEY = 'wordfinder.lang';
 const RESULT_LIMIT = 1000;
 
@@ -21,19 +24,30 @@ export class AppComponent {
   t = computed(() => TEXT[this.lang()]);
 
   readonly anagrams = inject(AnagramSearchService);
+  readonly bag = inject(BagService);
+  bagOpen = signal(false);
+  /** Bag letters split into columns of at most 10. */
+  bagColumns = computed(() => {
+    const ls = this.bag.letters();
+    const cols: BagLetter[][] = [];
+    for (let i = 0; i < ls.length; i += BAG_COLUMN) cols.push(ls.slice(i, i + BAG_COLUMN));
+    return cols;
+  });
   tab = signal<Tab>(location.hash === '#anagrame' ? 'anagram' : 'pattern');
 
   pattern = signal('');
   /** The API ignores nothing, so all whitespace is stripped before sending. */
   cleanPattern = computed(() => this.pattern().replace(/\s+/g, ''));
-  canSearch = computed(() => this.cleanPattern().length > 0);
+  canSearch = computed(() => this.cleanPattern().length > 0 && this.bag.dictionary() !== null);
   multiline = computed(() => this.pattern().includes('\n'));
 
   loading = signal(false);
   error = signal<string | null>(null);
-  /** Words shown so far, one per line. */
-  resultsText = signal('');
-  received = signal(0);
+  /** Words shown so far, always sorted (alphabetically, or by score when sortByScore). */
+  results = signal<FoundWord[]>([]);
+  received = computed(() => this.results().length);
+  sortByScore = signal(false);
+  private sorted: FoundWord[] = [];
   /** Final count from the server's done event; null while streaming. */
   count = signal<number | null>(null);
   truncated = signal(false);
@@ -48,6 +62,41 @@ export class AppComponent {
       document.title = this.t()['title'];
       try { localStorage.setItem(LANG_KEY, this.lang()); } catch { /* storage unavailable */ }
     });
+  }
+
+  selectDictionary(name: string) {
+    this.bag.select(name);
+    this.anagrams.restart();
+  }
+
+  /** Small line under the letter count: the value filter, if any. */
+  valueCaption = computed(() => {
+    const min = this.bag.minValue();
+    if (this.bag.maxEnabled()) {
+      return this.t()['valueRange'].replace('{min}', String(min)).replace('{max}', String(this.bag.maxValue()));
+    }
+    return min > 0 ? this.t()['valueMin'].replace('{min}', String(min)) : null;
+  });
+
+  /** Clearing the max box removes the limit; any number in it sets one. */
+  onMaxInput(el: HTMLInputElement) {
+    if (el.value === '') this.bag.setMaxEnabled(false);
+    else if (!Number.isNaN(el.valueAsNumber)) this.bag.setMax(el.valueAsNumber);
+  }
+
+  lettersLabel(n: number): string {
+    return n === 1 ? this.t()['letters1'] : this.t()['lettersN'].replace('{n}', String(n));
+  }
+
+  /** Message for the dictionary list failing to load, if it did. */
+  dictionaryError(): string | null {
+    const e = this.bag.loadError();
+    return e === 'network' ? this.t()['network'] : e;
+  }
+
+  @HostListener('document:keydown.escape')
+  closeBag() {
+    this.bagOpen.set(false);
   }
 
   countLabel(n: number): string {
@@ -115,9 +164,10 @@ export class AppComponent {
   async search() {
     // A new search cancels any stream still running and always empties the results.
     this.abort?.abort();
+    if (this.frame != null) { cancelAnimationFrame(this.frame); this.frame = undefined; }
     this.pending = [];
-    this.resultsText.set('');
-    this.received.set(0);
+    this.sorted = [];
+    this.results.set([]);
     this.count.set(null);
     this.truncated.set(false);
     this.error.set(null);
@@ -128,7 +178,15 @@ export class AppComponent {
     this.loading.set(true);
     try {
       const done = await this.api.stream(
-        { pattern: this.cleanPattern(), limit: RESULT_LIMIT },
+        {
+          pattern: this.cleanPattern(),
+          dictionary: this.bag.dictionary()!,
+          amend: this.bag.amend(),
+          // 0 means no minimum; sending it would still switch on the API's value rule.
+          minValue: this.bag.minValue() > 0 ? this.bag.minValue() : null,
+          maxValue: this.bag.maxEnabled() ? this.bag.maxValue() : null,
+          limit: RESULT_LIMIT,
+        },
         (w) => this.queue(w),
         ctrl.signal,
       );
@@ -152,13 +210,20 @@ export class AppComponent {
     }
   }
 
+  /** Insert the words that arrived since the last frame into their sorted places. */
   private flush() {
     if (this.frame != null) { cancelAnimationFrame(this.frame); this.frame = undefined; }
     if (!this.pending.length) return;
-    const chunk = this.pending.join('\n');
-    this.resultsText.update((t) => (t ? t + '\n' : '') + chunk);
-    this.received.update((n) => n + this.pending.length);
+    const compare = this.sortByScore() ? byScore : byWord;
+    for (const data of this.pending) insertSorted(this.sorted, parseFoundWord(data), compare);
     this.pending = [];
+    this.results.set([...this.sorted]);
+  }
+
+  toggleScoreSort() {
+    this.sortByScore.update((v) => !v);
+    this.sorted.sort(this.sortByScore() ? byScore : byWord);
+    this.results.set([...this.sorted]);
   }
 
   private loadLang(): Lang {
