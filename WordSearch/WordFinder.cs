@@ -24,10 +24,6 @@ public sealed class WordFinder(DawgxDictionary dictionary)
         ArgumentNullException.ThrowIfNull(playingBag);
 
         IRule patternRule = new PatternParser(pattern, playingBag, dictionary).Parse();
-        if (minValue == 0 && maxValueRange is null)
-        {
-            return patternRule;
-        }
 
         return new AllRule([patternRule, new ValueRule(playingBag, minValue, maxValueRange)]);
     }
