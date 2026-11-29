@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { environment } from '../environments/environment';
-import { DEFAULT_DICTIONARY, NetworkError, WordApiService, WordDone } from './word-api.service';
+import { NetworkError, WordApiService, WordDone } from './word-api.service';
 
 /** A run of letters in a result, either from the rack or added. */
 export interface Segment { text: string; extra: boolean; }
@@ -87,7 +87,7 @@ export class AnagramSearchService {
     this.abort = ctrl;
     this.loading.set(true);
     try {
-      const params = new URLSearchParams({ dictionary: DEFAULT_DICTIONARY, letters: rack, limit: String(LIMIT) });
+      const params = new URLSearchParams({ letters: rack, limit: String(LIMIT) });
       const done = await this.api.streamUrl(`${environment.anagramUrl}?${params}`, (w) => this.queue(w), ctrl.signal);
       if (ctrl.signal.aborted) return;
       this.flush();
