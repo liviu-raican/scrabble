@@ -240,7 +240,16 @@ namespace Scrabble.Game
 
                         uint value = fullBag.Letters[(char)letter].Value;
                         TotalValue -= value * letterCount;
-                        stoneCountByValueBuilder.Remove(value);
+
+                        uint valueCount = stoneCountByValueBuilder[value];
+                        if (valueCount > letterCount)
+                        {
+                            stoneCountByValueBuilder[value] = valueCount - letterCount;
+                        }
+                        else
+                        {
+                            stoneCountByValueBuilder.Remove(value);
+                        }
                     }
                 }
                 
