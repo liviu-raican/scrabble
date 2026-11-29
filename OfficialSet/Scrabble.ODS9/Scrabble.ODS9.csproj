@@ -1,0 +1,31 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="dictionary.dawgx">
+      <LogicalName>dictionary.dawgx</LogicalName>
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Scrabble\Scrabble.csproj" />
+    <ProjectReference Include="..\..\Dictionary\Dictionary.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Error messages: Messages.resx is English (neutral), Messages.ro.resx and Messages.fr.resx become satellite assemblies. -->
+    <EmbeddedResource Update="Resources\Messages.resx">
+      <GenerateSource>true</GenerateSource>
+      <StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
+      <StronglyTypedNamespace>Scrabble.ODS9.Resources</StronglyTypedNamespace>
+      <StronglyTypedClassName>Messages</StronglyTypedClassName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+</Project>

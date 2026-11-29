@@ -724,7 +724,11 @@ static byte[] SerializeLetterGroup(LetterGroup letterGroup)
     nodesBytesBuilder.AppendBits(firstLetter, 16);
     nodesBytesBuilder.AppendBits(alphabetSpanBitCount, 4);
 
-    List<char> listedAlphabet = [.. alphabet];
+    // Nodes store a letter's index in this list (not its offset from firstLetter), so alphabets
+    // with gaps or letters beyond Z (Ä, Ñ, ...) fit in letterIndexBitCount. For a contiguous A-Z
+    // alphabet the index equals the offset, so such files are unchanged.
+    List<char> listedAlphabet = [.. alphabet.Order()];
+    Dictionary<char, int> letterIndices = listedAlphabet.Select((letter, index) => (letter, index)).ToDictionary(x => x.letter, x => x.index);
     foreach (char letter in listedAlphabet)
     {
         nodesBytesBuilder.AppendBits(letter - firstLetter, alphabetSpanBitCount);
@@ -739,7 +743,7 @@ static byte[] SerializeLetterGroup(LetterGroup letterGroup)
     {
         int absoluteIndex = nodeEntry.Children == null ? 0 : letterGroupIndices[nodeEntry.Children] + 1;
 
-        nodesBytesBuilder.AppendBits(nodeEntry.Letter - firstLetter, letterIndexBitCount);
+        nodesBytesBuilder.AppendBits(letterIndices[nodeEntry.Letter], letterIndexBitCount);
         nodesBytesBuilder.AppendBits(absoluteIndex, nodeIndexBitCount);
         nodesBytesBuilder.AppendBits(nodeEntry.IsLastSibling ? 1 : 0, 1);
 
