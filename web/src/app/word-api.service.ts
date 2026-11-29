@@ -30,6 +30,9 @@ export class NetworkError extends Error {}
  */
 @Injectable({ providedIn: 'root' })
 export class WordApiService {
+  /** Page language, sent as Accept-Language so API errors come back in it. */
+  language = 'ro';
+
   /** Dictionary name → full letter bag. */
   async dictionaries(): Promise<Record<string, LetterCounts>> {
     let res: Response;
@@ -61,7 +64,11 @@ export class WordApiService {
       res = await fetch(url, {
         ...init,
         signal,
-        headers: { Accept: 'text/event-stream', ...(init.headers as Record<string, string> | undefined) },
+        headers: {
+          Accept: 'text/event-stream',
+          'Accept-Language': this.language,
+          ...(init.headers as Record<string, string> | undefined),
+        },
       });
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;

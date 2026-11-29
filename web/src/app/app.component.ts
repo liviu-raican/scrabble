@@ -59,6 +59,7 @@ export class AppComponent {
   constructor() {
     effect(() => {
       document.documentElement.lang = this.lang();
+      this.api.language = this.lang();
       document.title = this.t()['title'];
       try { localStorage.setItem(LANG_KEY, this.lang()); } catch { /* storage unavailable */ }
     });
