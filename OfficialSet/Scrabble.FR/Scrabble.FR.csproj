@@ -7,13 +7,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="dictionary.dawgx">
-      <LogicalName>dictionary.dawgx</LogicalName>
-      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
-    </EmbeddedResource>
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\..\Scrabble\Scrabble.csproj" />
     <ProjectReference Include="..\..\Dictionary\Dictionary.csproj" />
   </ItemGroup>
@@ -23,7 +16,7 @@
     <EmbeddedResource Update="Resources\Messages.resx">
       <GenerateSource>true</GenerateSource>
       <StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
-      <StronglyTypedNamespace>Scrabble.DE.Resources</StronglyTypedNamespace>
+      <StronglyTypedNamespace>Scrabble.ODS9.Resources</StronglyTypedNamespace>
       <StronglyTypedClassName>Messages</StronglyTypedClassName>
     </EmbeddedResource>
   </ItemGroup>

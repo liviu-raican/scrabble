@@ -1,12 +1,13 @@
-﻿using DAWGCompressor;
-using System.Collections.Immutable;
-using System.Runtime.CompilerServices;
+﻿using System.Diagnostics;
+using WordListCompressor;
 
 const string FILE_EXTENSION = "dawgx";
 const string DEFAULT_OUTPUT_FILENAME = $"dictionary.{FILE_EXTENSION}";
 
 static LetterGroup WordListToLetterGroup(string[] words)
 {
+    Stopwatch totalStopwatch = Stopwatch.StartNew();
+
     LetterGroup startGroup = new();
     Dictionary<LetterGroup, Dictionary<char, HashSet<LetterGroup>>> parents = new() { { startGroup, [] } };
     Dictionary<char, HashSet<LetterGroup>> leafParents = [];
@@ -14,6 +15,7 @@ static LetterGroup WordListToLetterGroup(string[] words)
     HashSet<char> zipperLeaves = [];
 
     // first pass: create the trie structure
+    uint totalGroups = 1;
     foreach (string word in words)
     {
         LetterGroup currentGroup = startGroup;
@@ -25,7 +27,7 @@ static LetterGroup WordListToLetterGroup(string[] words)
 
             if (isFinalLetter)
             {
-                currentGroup.Leaves.Add(letter);
+                currentGroup.AddLeaf(letter);
 
                 if (!leafParents.TryGetValue(letter, out HashSet<LetterGroup>? groupList))
                 {
@@ -38,28 +40,41 @@ static LetterGroup WordListToLetterGroup(string[] words)
             {
                 if (!currentGroup.InternalLetters.TryGetValue(letter, out LetterGroup? nextGroup))
                 {
-                    currentGroup.InternalLetters.Add(letter, nextGroup = new());
+                    currentGroup.AddInternal(letter, nextGroup = new());
                     parents[nextGroup] = new()
                     {
                         {letter, new([currentGroup]) }
                     };
+                    totalGroups++;
                 }
                 currentGroup = nextGroup;
             }
         }
     }
 
+    Console.WriteLine($"Initial trie built in {totalStopwatch.ElapsedMilliseconds}ms with {totalGroups} groups.");
+
     // second pass: compress the trie structure into a DAWG
+    uint setGroupsJoined;
+    bool zipperGroupsStage = false;
+    Stopwatch leavesStopwatch = Stopwatch.StartNew();
     while (zipperLeaves.Count > 0 || zipperGroups.Count > 0)
     {
-        HashSet<LetterGroup> setToJoin;
-
         if (zipperLeaves.Count > 0)
         {
             char leaf = zipperLeaves.First();
             zipperLeaves.Remove(leaf);
 
-            setToJoin = leafParents[leaf];
+            Console.WriteLine($"Joining groups on leaf {leaf}...");
+            
+            setGroupsJoined = 0;
+            Stopwatch leafStopwatch = Stopwatch.StartNew();
+            JoinGroupSet(leafParents[leaf]);
+            leafStopwatch.Stop();
+            totalGroups -= setGroupsJoined;
+
+            ClearCurrentLine();
+            Console.WriteLine($"Joined {setGroupsJoined} groups on leaf {leaf} in {leafStopwatch.ElapsedMilliseconds / 1000.0:F2}s.");
         }
         else
         {
@@ -72,13 +87,29 @@ static LetterGroup WordListToLetterGroup(string[] words)
                 zipperGroups.Remove(groupEntry.Key);
             }
 
-            setToJoin = parents[groupEntry.Key][node];
-        }
+            if (!zipperGroupsStage)
+            {
+                zipperGroupsStage = true;
+                leavesStopwatch.Stop();
+                Console.WriteLine($"Leaves processed in {leavesStopwatch.ElapsedMilliseconds / 1000.0:F2}s.");
+                Console.WriteLine($"{totalGroups} groups remaining after {totalStopwatch.ElapsedMilliseconds / 1000.0:F2}s.");
+            }
 
-        JoinGroupSet(setToJoin);
+            setGroupsJoined = 0;
+            JoinGroupSet(parents[groupEntry.Key][node]);
+
+            if (setGroupsJoined > 0)
+            {
+                totalGroups -= setGroupsJoined;
+                ClearCurrentLine();
+                Console.WriteLine($"{totalGroups} groups remaining after {totalStopwatch.ElapsedMilliseconds / 1000.0:F2}s.");
+            }
+        }
     }
 
-    Console.WriteLine();
+    totalStopwatch.Stop();
+    Console.WriteLine($"DAWG built in {totalStopwatch.ElapsedMilliseconds / 1000.0:F2}s with {totalGroups} groups.");
+
     return startGroup;
 
     void JoinGroupSet(HashSet<LetterGroup> groupSet)
@@ -102,6 +133,8 @@ static LetterGroup WordListToLetterGroup(string[] words)
                     node1.Value = joinedNode;
                     node2 = node2.Previous;
                     setAsList.Remove(node2!.Next!);
+
+                    setGroupsJoined++;
                 }
 
                 node2 = node2.Next;
@@ -111,406 +144,453 @@ static LetterGroup WordListToLetterGroup(string[] words)
         }
     }
 
-    LetterGroup? JoinGroups(LetterGroup group1, LetterGroup group2)
+    LetterGroup? JoinGroups(LetterGroup g1, LetterGroup g2)
     {
-        group1 = group1.Tail;
-        group2 = group2.Tail;
+        LetterGroup? group1 = g1.Tail;
+        LetterGroup? group2 = g2.Tail;
 
-        if (group1 == group2)
-        {
-            return group1;
-        }
+        // The letters of each side still to match: null for all of the group's own,
+        // or what is left of them once an earlier step matched the rest.
+        char[]? leaves1 = null;
+        KeyValuePair<char, LetterGroup>[]? internal1 = null;
+        char[]? leaves2 = null;
+        KeyValuePair<char, LetterGroup>[]? internal2 = null;
+        bool? group1Original = null;
+        Dictionary<LetterGroup, IPendingGroup>? replacements = null;
+        Queue<(IPendingGroup Pending, LetterGroup? StealParents, LetterGroup OriginalGroup, LetterGroup? Sibling)>? elements = null;
 
-        Queue<(LetterGroup, (LetterGroup?, LetterGroup?))>? newChain = null;
-        Dictionary<LetterGroup, LetterGroup>? replacements = null;
-        LetterGroup? iterator1 = group1;
-        LetterGroup? iterator2 = group2;
-        LetterGroup? bigGroup1 = group1;
-        LetterGroup? bigGroup2 = group2;
-        while (iterator1 != null || iterator2 != null)
+        // Nothing in this method may be captured by a lambda or turned into a delegate: that would make the compiler
+        // allocate a closure object at the start of every call, including the calls that return null.
+
+        do
         {
-            if (iterator1 != null && iterator2 != null)
+            if (group1 != null && group2 != null)
             {
-                GroupComparison? comparison = GetGroupComparison(iterator1, iterator2);
-
-                if (comparison == null)
+                // both sides are whole groups: one must hold all the other's letters, which the masks can rule out at once
+                if (group1Original is null && !MasksAllowJoin(group1, group2))
                 {
                     return null;
                 }
 
-                replacements ??= [];
-                newChain ??= [];
+                int leafCount1 = LeafCount(group1, leaves1);
+                int internalCount1 = InternalCount(group1, internal1);
+                int leafCount2 = LeafCount(group2, leaves2);
+                int internalCount2 = InternalCount(group2, internal2);
+                int size1 = leafCount1 + internalCount1;
+                int size2 = leafCount2 + internalCount2;
 
-                comparison.Deconstruct(out LetterGroup intersection, out LetterGroup difference, out bool reversed);
-
-                LetterGroup? difference1;
-                LetterGroup? difference2;
-                if (reversed)
+                if (size1 > size2 || size1 == size2 && group1Original == false)
                 {
-                    difference2 = difference;
-                    difference1 = null;
+                    (group2, group1) = (group1, group2);
+                    (leaves2, leaves1) = (leaves1, leaves2);
+                    (internal2, internal1) = (internal1, internal2);
+                    (leafCount2, leafCount1) = (leafCount1, leafCount2);
+                    (internalCount2, internalCount1) = (internalCount1, internalCount2);
+                    (size2, size1) = (size1, size2);
+                    group1Original = !group1Original;
+                }
+
+                // group1 must fit inside group2: compare the counts, then look up group1's letters in group2,
+                // stopping at the first one missing, before anything is allocated
+                if (leafCount1 > leafCount2
+                    || internalCount1 > internalCount2
+                    || leafCount1 > 0 && !LeavesSubset(group1, leaves1, group2, leaves2)
+                    || internalCount1 > 0 && !InternalSubset(group1, internal1, group2, internal2, replacements))
+                {
+                    return null;
+                }
+
+                // two whole groups of equal size that passed are equal, so the check above holds both ways round:
+                // only now look up which one keeps more parents
+                if (size1 == size2 && group1Original is null && parents[group2].Count > parents[group1].Count)
+                {
+                    // both are whole groups, so there are no leftovers to swap
+                    (group2, group1) = (group1, group2);
+                }
+
+                char[]? ownLeaves = leafCount1 == 0
+                    ? leaves2
+                    : leafCount1 == leafCount2 ? [] : LeafDifference(group2, leaves2, group1, leaves1, leafCount2 - leafCount1);
+
+                KeyValuePair<char, LetterGroup>[]? ownInternal = internalCount1 == 0
+                    ? internal2
+                    : internalCount1 == internalCount2 ? [] : InternalDifference(group2, internal2, group1, internal1, internalCount2 - internalCount1);
+
+                elements ??= [];
+
+                if (group1Original == false)
+                {
+                    replacements ??= [];
+                    PendingCollections newElement = new(group1, internal1, leaves1, replacements);
+                    elements.Enqueue((newElement, group1, group1, group2));
+
+                    replacements[group1] = newElement;
+
+                    leaves2 = ownLeaves;
+                    internal2 = ownInternal;
+
+                    group1Original = true;
                 }
                 else
                 {
-                    difference1 = difference;
-                    difference2 = null;
-                }
+                    PendingLetterGroup newElement = new(group1);
 
-                int diff1Count = GetGroupLength(difference1);
-                int diff2Count = GetGroupLength(difference2);
-
-                if (diff1Count > 0)
-                {
-                    newChain.Enqueue((intersection, (null, bigGroup2)));
-                    replacements[bigGroup2!] = intersection;
-
-                    iterator1 = difference1;
-                    iterator2 = bigGroup2!.PreviousEntry;
-                    bigGroup2 = iterator2;
-                }
-                else
-                {
-                    if (diff2Count > 0)
+                    if (size2 > size1)
                     {
-                        newChain.Enqueue((intersection, (bigGroup1, null)));
-                        replacements[bigGroup1!] = intersection;
+                        elements.Enqueue((newElement, null, group1, group2));
 
-                        iterator1 = bigGroup1!.PreviousEntry;
-                        bigGroup1 = iterator1;
-                        iterator2 = difference2;
+                        leaves2 = ownLeaves;
+                        internal2 = ownInternal;
+
+                        group1Original = true;
                     }
                     else
                     {
-                        newChain.Enqueue((intersection, (bigGroup1, bigGroup2)));
-                        replacements[bigGroup1!] = intersection;
-                        replacements[bigGroup2!] = intersection;
+                        replacements ??= [];
+                        replacements[group2] = newElement;
 
-                        iterator1 = bigGroup1!.PreviousEntry;
-                        bigGroup1 = iterator1;
-                        iterator2 = bigGroup2!.PreviousEntry;
-                        bigGroup2 = iterator2;
+                        elements.Enqueue((newElement, group2, group1, group2));
+
+                        group2 = group2.PreviousEntry;
+                        leaves2 = null;
+                        internal2 = null;
+
+                        group1Original = null;
                     }
                 }
+
+                group1 = group1.PreviousEntry;
+                leaves1 = null;
+                internal1 = null;
             }
             else
             {
-                LetterGroup remainingClone = GetCloneWithReplacedTargets(iterator1 ?? iterator2!);
+                if (group1 is null)
+                {
+                    group1 = group2;
+                    group2 = null;
+                    leaves1 = leaves2;
+                    internal1 = internal2;
+                    group1Original = !group1Original;
+                }
 
-                newChain!.Enqueue((remainingClone, (bigGroup1, bigGroup2)));
-                if (bigGroup1 != null)
+                if (group1Original == false)
                 {
-                    replacements![bigGroup1] = remainingClone;
-                    iterator1 = bigGroup1!.PreviousEntry;
-                    bigGroup1 = iterator1;
+                    replacements ??= [];
+                    PendingCollections newElement = new(group1!, internal1, leaves1, replacements);
+
+                    replacements[group1!] = newElement;
+
+                    elements!.Enqueue((newElement, group1, group1!, null));
                 }
-                if (bigGroup2 != null)
+                else
                 {
-                    replacements![bigGroup2] = remainingClone;
-                    iterator2 = bigGroup2!.PreviousEntry;
-                    bigGroup2 = iterator2;
+                    PendingLetterGroup newElement = new(group1!);
+
+                    elements!.Enqueue((newElement, null, group1!, null));
                 }
+
+                group1 = group1!.PreviousEntry;
+                leaves1 = null;
+                internal1 = null;
+                group1Original = true;
             }
         }
+        while (group1 != null || group2 != null);
 
-        LetterGroup? result = null;
-        while (newChain!.Count > 0)
+        LetterGroup? newChain = null;
+        foreach (var (pending, stealParents, original, sibling) in elements)
         {
-            (LetterGroup, (LetterGroup?, LetterGroup?)) chainEntry = newChain.Dequeue();
+            LetterGroup newGroup = pending.GetGroup();
+            newGroup.NextEntry = newChain;
+            newChain = newGroup;
 
-            if (result == null)
+            if (stealParents != null)
             {
-                result = chainEntry.Item1;
-            }
-            else
-            {
-                result.PreviousEntry = chainEntry.Item1;
-                result = result.Head;
-            }
+                Dictionary<char, HashSet<LetterGroup>> stolenParents = parents[stealParents];
 
-            // set the new groups as parents of their children
-            foreach (KeyValuePair<char, LetterGroup> childEntry in chainEntry.Item1.InternalLetters)
-            {
-                parents[childEntry.Value][childEntry.Key].Add(chainEntry.Item1);
-            }
-            foreach (char leaf in chainEntry.Item1.Leaves)
-            {
-                leafParents[leaf].Add(chainEntry.Item1);
-            }
-
-            // determine the parent and zippergroup sets for each of the new groups
-            if (chainEntry.Item2.Item1 == null)
-            {
-                if (chainEntry.Item2.Item2 != null)
+                // steal the parents from the old group to the new group
+                if (newGroup == original)
                 {
-                    parents[chainEntry.Item1] = parents[chainEntry.Item2.Item2];
+                    zipperGroups.TryGetValue(original, out HashSet<char>? existingZipperGroup);
 
-                    if (zipperGroups.TryGetValue(chainEntry.Item2.Item2, out HashSet<char>? zipperChars))
+                    // letters of the absorbed group still waiting to be zipped now wait on the surviving group:
+                    // left under the absorbed group, they would outlive its entry in parents
+                    if (zipperGroups.Remove(stealParents, out HashSet<char>? stolenZipperChars))
                     {
-                        zipperGroups[chainEntry.Item1] = zipperChars;
-                        zipperGroups.Remove(chainEntry.Item2.Item2);
+                        if (existingZipperGroup == null)
+                        {
+                            zipperGroups[newGroup] = existingZipperGroup = stolenZipperChars;
+                        }
+                        else
+                        {
+                            existingZipperGroup.UnionWith(stolenZipperChars);
+                        }
                     }
-                }
-            }
-            else
-            {
-                if (chainEntry.Item2.Item2 == null)
-                {
-                    parents[chainEntry.Item1] = parents[chainEntry.Item2.Item1];
 
-                    if (zipperGroups.TryGetValue(chainEntry.Item2.Item1, out HashSet<char>? zipperChars))
+                    if (stolenParents.Count > 0)
                     {
-                        zipperGroups[chainEntry.Item1] = zipperChars;
-                        zipperGroups.Remove(chainEntry.Item2.Item1);
+                        Dictionary<char, HashSet<LetterGroup>> existingParents = parents[original];
+                        foreach (var (letter, parentSet) in stolenParents)
+                        {
+                            if (existingParents.TryGetValue(letter, out HashSet<LetterGroup>? existingSet))
+                            {
+                                existingSet.UnionWith(parentSet);
+
+                                if (existingZipperGroup == null)
+                                {
+                                    zipperGroups[newGroup] = existingZipperGroup = [letter];
+                                }
+                                else
+                                {
+                                    existingZipperGroup.Add(letter);
+                                }
+                            }
+                            else
+                            {
+                                existingParents[letter] = parentSet;
+                            }
+                        }
                     }
                 }
                 else
                 {
-                    parents[chainEntry.Item1] = MergeDictionaries(parents[chainEntry.Item2.Item1], parents[chainEntry.Item2.Item2]);
+                    parents[newGroup] = stolenParents;
 
-                    HashSet<char>? computedZipperGroup;
-
-                    HashSet<char> commonChars = [.. parents[chainEntry.Item2.Item1].Keys.Where(parents[chainEntry.Item2.Item2].ContainsKey)];
-                    if (commonChars.Count > 0)
+                    // update the son's parents lists to contain the new group and not the original
+                    foreach (var entry in newGroup.InternalLetters)
                     {
-                        computedZipperGroup = commonChars;
-                        zipperGroups[chainEntry.Item1] = computedZipperGroup;
-                    }
-                    else
-                    {
-                        computedZipperGroup = null;
+                        HashSet<LetterGroup> parentSet = parents[entry.Value][entry.Key];
+                        parentSet.Remove(original);
+                        parentSet.Add(newGroup);
                     }
 
-                    if (zipperGroups.TryGetValue(chainEntry.Item2.Item1, out HashSet<char>? zipperChars))
+                    // update leafParents to contain the new group and not the original
+                    foreach (char leaf in newGroup.Leaves)
                     {
-                        if (computedZipperGroup == null)
-                        {
-                            computedZipperGroup = zipperChars;
-                            zipperGroups[chainEntry.Item1] = computedZipperGroup;
-                        }
-                        else
-                        {
-                            computedZipperGroup.UnionWith(zipperChars);
-                        }
-                        zipperGroups.Remove(chainEntry.Item2.Item1);
+                        HashSet<LetterGroup> parentSet = leafParents[leaf];
+                        parentSet.Remove(original);
+                        parentSet.Add(newGroup);
                     }
 
-                    if (zipperGroups.TryGetValue(chainEntry.Item2.Item2, out zipperChars))
+                    if (zipperGroups.TryGetValue(stealParents, out HashSet<char>? zipperChars))
                     {
-                        if (computedZipperGroup == null)
-                        {
-                            computedZipperGroup = zipperChars;
-                            zipperGroups[chainEntry.Item1] = computedZipperGroup;
-                        }
-                        else
-                        {
-                            computedZipperGroup.UnionWith(zipperChars);
-                        }
-                        zipperGroups.Remove(chainEntry.Item2.Item2);
+                        zipperGroups[newGroup] = zipperChars;
+                        zipperGroups.Remove(stealParents);
                     }
-
                 }
-            }
 
-            // remove the old groups from their sons parent lists
-            foreach (LetterGroup? oldGroup in new LetterGroup?[] { chainEntry.Item2.Item1, chainEntry.Item2.Item2 })
-            {
-                if (oldGroup != null)
+                // update the parents to point to the new group instead of the old group
+                foreach (var (letter, parentSet) in stolenParents)
                 {
-                    foreach (KeyValuePair<char, LetterGroup> childEntry in oldGroup.InternalLetters)
+                    foreach (LetterGroup parent in parentSet)
                     {
-                        if (parents.TryGetValue(childEntry.Value, out Dictionary<char, HashSet<LetterGroup>>? childParents))
-                        {
-                            childParents[childEntry.Key].Remove(oldGroup);
-                        }
-                    }
-                    foreach (char leaf in oldGroup.Leaves)
-                    {
-                        leafParents[leaf].Remove(oldGroup);
+                        parent.SetInternal(letter, newGroup);
                     }
                 }
+
+                // remove the old group from the parents dictionary
+                parents.Remove(stealParents);
+
             }
 
-            // update the parents to point to the new groups
-            foreach (KeyValuePair<char, HashSet<LetterGroup>> parentsEntry in parents[chainEntry.Item1])
+            if (sibling != null)
             {
-                foreach (LetterGroup parent in parentsEntry.Value)
+                // remove the sibling from the new group's parents
+                foreach (var entry in newGroup.InternalLetters)
                 {
-                    parent.InternalLetters[parentsEntry.Key] = chainEntry.Item1;
+                    parents[entry.Value][entry.Key].Remove(sibling);
+                }
+
+                // remove the sibling from the new group's leaf parents
+                foreach (char leaf in newGroup.Leaves)
+                {
+                    leafParents[leaf].Remove(sibling);
                 }
             }
-
-            // remove the old groups from the parents dictionary
-            if (chainEntry.Item2.Item1 != null)
-            {
-                parents.Remove(chainEntry.Item2.Item1);
-            }
-            if (chainEntry.Item2.Item2 != null)
-            {
-                parents.Remove(chainEntry.Item2.Item2);
-            }
-
         }
 
         // there is a start group, update it in case it was removed
-        if (group1.Head == startGroup)
+        if (g1.Head == startGroup)
         {
-            startGroup = result!;
+            startGroup = newChain!;
         }
         else
         {
-            if (group2.Head == startGroup)
+            if (g2.Head == startGroup)
             {
-                startGroup = result!;
+                startGroup = newChain!;
             }
         }
 
-        return result;
+        return newChain;
 
-        LetterGroup GetCloneWithReplacedTargets(LetterGroup originalGroup)
+        // Necessary (not sufficient) condition for the first step of a join: one group's leaves and internal letters
+        // are all among the other group's. A bit set in one mask but not in the other proves a letter is missing.
+        static bool MasksAllowJoin(LetterGroup a, LetterGroup b)
         {
-            return new(new(originalGroup.InternalLetters.ToDictionary(entry => entry.Key, entry => GetTrueTarget(entry.Value))), [.. originalGroup.Leaves]);
+            bool aInB = ((a.LeafMask & ~b.LeafMask) | (a.InternalMask & ~b.InternalMask)) == 0;
+            bool bInA = ((b.LeafMask & ~a.LeafMask) | (b.InternalMask & ~a.InternalMask)) == 0;
+            return aInB || bInA;
         }
 
-        LetterGroup GetTrueTarget(LetterGroup originalTarget)
-        {
-            return replacements?.GetValueOrDefault(originalTarget, originalTarget) ?? originalTarget;
-        }
+        // A side's letters are its group's own when rest is null, otherwise the ones an earlier step left over (rest).
+        static int LeafCount(LetterGroup group, char[]? rest) => rest?.Length ?? group.Leaves.Count;
 
-        Dictionary<char, HashSet<LetterGroup>> MergeDictionaries(Dictionary<char, HashSet<LetterGroup>> dict1, Dictionary<char, HashSet<LetterGroup>> dict2)
-        {
-            var merged = new Dictionary<char, HashSet<LetterGroup>>(dict1);
+        static int InternalCount(LetterGroup group, KeyValuePair<char, LetterGroup>[]? rest) => rest?.Length ?? group.InternalLetters.Count;
 
-            foreach (var (key, set) in dict2)
+        static bool ContainsLeaf(LetterGroup group, char[]? rest, char leaf) =>
+            rest is null ? group.Leaves.Contains(leaf) : Array.IndexOf(rest, leaf) >= 0;
+
+        static bool TryGetInternal(LetterGroup group, KeyValuePair<char, LetterGroup>[]? rest, char letter, out LetterGroup? target)
+        {
+            if (rest is null)
             {
-                if (merged.TryGetValue(key, out var existingSet))
+                return group.InternalLetters.TryGetValue(letter, out target);
+            }
+
+            foreach (var (key, value) in rest)
+            {
+                if (key == letter)
                 {
-                    if (existingSet.Count < set.Count)
+                    target = value;
+                    return true;
+                }
+            }
+
+            target = null;
+            return false;
+        }
+
+        // every leaf of the small side is in the big side; stops at the first one that is not
+        static bool LeavesSubset(LetterGroup small, char[]? smallRest, LetterGroup big, char[]? bigRest)
+        {
+            if (smallRest is null)
+            {
+                foreach (char leaf in small.Leaves)
+                {
+                    if (!ContainsLeaf(big, bigRest, leaf))
                     {
-                        set.UnionWith(existingSet);
-                        merged[key] = set;
+                        return false;
                     }
-                    else
-                    {
-                        existingSet.UnionWith(set);
-                    }
-                }
-                else
-                {
-                    merged[key] = set;
-                }
-            }
-
-            return merged;
-        }
-
-        GroupComparison? GetGroupComparison(LetterGroup group1, LetterGroup group2)
-        {
-            if (group1 == group2)
-            {
-                return null;
-            }
-
-            LetterGroup swallower;
-            LetterGroup swallowed;
-            bool reversed;
-
-            int leavesDifference = group1.Leaves.Count - group2.Leaves.Count;
-            int internalDifference = group1.InternalLetters.Count - group2.InternalLetters.Count;
-
-            if (internalDifference == 0)
-            {
-                if (leavesDifference < 0)
-                {
-                    swallower = group2;
-                    swallowed = group1;
-                    leavesDifference = -leavesDifference;
-                    reversed = true;
-                }
-                else
-                {
-                    swallower = group1;
-                    swallowed = group2;
-                    reversed = false;
                 }
             }
             else
             {
-                if (internalDifference < 0)
+                foreach (char leaf in smallRest)
                 {
-                    swallower = group2;
-                    swallowed = group1;
-                    internalDifference = -internalDifference;
-                    leavesDifference = -leavesDifference;
-                    reversed = true;
-                }
-                else
-                {
-                    swallower = group1;
-                    swallowed = group2;
-                    reversed = false;
-                }
-
-                if (leavesDifference < 0)
-                {
-                    return null;
+                    if (!ContainsLeaf(big, bigRest, leaf))
+                    {
+                        return false;
+                    }
                 }
             }
 
-            List<char>? intersectionLeaves = null;
-            List<char>? differenceLeaves = null;
-            List<KeyValuePair<char, LetterGroup>>? intersectionInternal = null;
-            List<KeyValuePair<char, LetterGroup>>? differenceInternal = null;
-
-            foreach (char leaf in swallower.Leaves)
-            {
-                if (swallowed.Leaves.Contains(leaf))
-                {
-                    (intersectionLeaves ??= []).Add(leaf);
-                }
-                else
-                {
-                    if (--leavesDifference < 0)
-                    {
-                        return null;
-                    }
-                    (differenceLeaves ??= []).Add(leaf);
-                }
-            }
-
-            foreach (KeyValuePair<char, LetterGroup> internalEntry in swallower.InternalLetters)
-            {
-                if (swallowed.InternalLetters.TryGetValue(internalEntry.Key, out LetterGroup? target))
-                {
-                    LetterGroup trueTarget = GetTrueTarget(internalEntry.Value);
-                    if (trueTarget == GetTrueTarget(target))
-                    {
-                        (intersectionInternal ??= []).Add(new KeyValuePair<char, LetterGroup>(internalEntry.Key, trueTarget));
-                    }
-                    else
-                    {
-                        if (--internalDifference < 0)
-                        {
-                            return null;
-                        }
-                        (differenceInternal ??= []).Add(internalEntry);
-                    }
-                }
-                else
-                {
-                    if (--internalDifference < 0)
-                    {
-                        return null;
-                    }
-                    (differenceInternal ??= []).Add(internalEntry);
-                }
-            }
-
-            return new(
-                new((intersectionInternal ?? []).ToDictionary(entry => entry.Key, entry => entry.Value), [.. intersectionLeaves ?? []]),
-                new((differenceInternal ?? []).ToDictionary(entry => entry.Key, entry => entry.Value), [.. differenceLeaves ?? []]),
-                reversed
-                );
+            return true;
         }
+
+        // every internal letter of the small side is in the big side, leading to the same group, or to two groups that become the same one
+        static bool InternalSubset(LetterGroup small, KeyValuePair<char, LetterGroup>[]? smallRest, LetterGroup big, KeyValuePair<char, LetterGroup>[]? bigRest, Dictionary<LetterGroup, IPendingGroup>? replacements)
+        {
+            if (smallRest is null)
+            {
+                foreach (var (letter, target) in small.InternalLetters)
+                {
+                    if (!HasSameTarget(big, bigRest, letter, target, replacements))
+                    {
+                        return false;
+                    }
+                }
+            }
+            else
+            {
+                foreach (var (letter, target) in smallRest)
+                {
+                    if (!HasSameTarget(big, bigRest, letter, target, replacements))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        static bool HasSameTarget(LetterGroup group, KeyValuePair<char, LetterGroup>[]? rest, char letter, LetterGroup target, Dictionary<LetterGroup, IPendingGroup>? replacements)
+        {
+            if (!TryGetInternal(group, rest, letter, out LetterGroup? other))
+            {
+                return false;
+            }
+            if (other == target)
+            {
+                return true;
+            }
+
+            IPendingGroup? pending = GetPending(target, replacements);
+            return pending is not null && pending == GetPending(other!, replacements);
+        }
+
+        // the big side's leaves that the small side lacks; called only once the small side is known to be a subset, so count is exact
+        static char[] LeafDifference(LetterGroup big, char[]? bigRest, LetterGroup small, char[]? smallRest, int count)
+        {
+            char[] difference = new char[count];
+            int i = 0;
+            if (bigRest is null)
+            {
+                foreach (char leaf in big.Leaves)
+                {
+                    if (!ContainsLeaf(small, smallRest, leaf))
+                    {
+                        difference[i++] = leaf;
+                    }
+                }
+            }
+            else
+            {
+                foreach (char leaf in bigRest)
+                {
+                    if (!ContainsLeaf(small, smallRest, leaf))
+                    {
+                        difference[i++] = leaf;
+                    }
+                }
+            }
+            return difference;
+        }
+
+        // the big side's internal letters that the small side lacks; once it is known to be a subset, those with letters it has match it
+        static KeyValuePair<char, LetterGroup>[] InternalDifference(LetterGroup big, KeyValuePair<char, LetterGroup>[]? bigRest, LetterGroup small, KeyValuePair<char, LetterGroup>[]? smallRest, int count)
+        {
+            KeyValuePair<char, LetterGroup>[] difference = new KeyValuePair<char, LetterGroup>[count];
+            int i = 0;
+            if (bigRest is null)
+            {
+                foreach (KeyValuePair<char, LetterGroup> entry in big.InternalLetters)
+                {
+                    if (!TryGetInternal(small, smallRest, entry.Key, out _))
+                    {
+                        difference[i++] = entry;
+                    }
+                }
+            }
+            else
+            {
+                foreach (KeyValuePair<char, LetterGroup> entry in bigRest)
+                {
+                    if (!TryGetInternal(small, smallRest, entry.Key, out _))
+                    {
+                        difference[i++] = entry;
+                    }
+                }
+            }
+            return difference;
+        }
+    }
+
+    static IPendingGroup? GetPending(LetterGroup originalTarget, Dictionary<LetterGroup, IPendingGroup>? replacements)
+    {
+        return replacements is not null && replacements.TryGetValue(originalTarget, out IPendingGroup? target) ? target : null;
     }
 
     static int GetGroupLength(LetterGroup? group)
@@ -522,122 +602,13 @@ static LetterGroup WordListToLetterGroup(string[] words)
     {
         return group == null ? 0 : (GetGroupLength(group) + GetChainLength(group.NextEntry));
     }
-}
 
-static void ClearCurrentLine()
-{
-    Console.SetCursorPosition(0, Console.CursorTop);
-    Console.Write(new string(' ', Console.WindowWidth - 1));
-    Console.SetCursorPosition(0, Console.CursorTop);
-}
-
-static LetterGroup WordListToLetterGroupDaciuk(string[] words)
-{
-    ArgumentNullException.ThrowIfNull(words);
-
-    string[] sortedWords = words
-        .Where(word => word.Length > 0)
-        .Distinct(StringComparer.Ordinal)
-        .OrderBy(word => word, StringComparer.Ordinal)
-        .ToArray();
-
-    int nextStateId = 0;
-    DaciukState root = CreateState();
-    List<DaciukState> path = [root];
-    Dictionary<DaciukStateSignature, DaciukState> registry = [];
-    string previousWord = string.Empty;
-
-    foreach (string word in sortedWords)
+    static void ClearCurrentLine()
     {
-        int commonPrefixLength = 0;
-        int prefixLimit = Math.Min(previousWord.Length, word.Length);
-        while (commonPrefixLength < prefixLimit && previousWord[commonPrefixLength] == word[commonPrefixLength])
-        {
-            commonPrefixLength++;
-        }
-
-        MinimizeSuffix(commonPrefixLength);
-
-        DaciukState current = path[^1];
-        for (int i = commonPrefixLength; i < word.Length; i++)
-        {
-            DaciukState child = CreateState();
-            current.Transitions.Add(word[i], child);
-            path.Add(child);
-            current = child;
-        }
-
-        current.IsFinal = true;
-        previousWord = word;
-    }
-
-    MinimizeSuffix(0);
-
-    HashSet<DaciukState> visited = [];
-    Stack<DaciukState> pending = new();
-    List<DaciukState> states = [];
-    pending.Push(root);
-    while (pending.TryPop(out DaciukState? state))
-    {
-        if (!visited.Add(state))
-        {
-            continue;
-        }
-
-        states.Add(state);
-        foreach (DaciukState target in state.Transitions.Values)
-        {
-            pending.Push(target);
-        }
-    }
-
-    Dictionary<DaciukState, LetterGroup> groups = states.ToDictionary(state => state, _ => new LetterGroup());
-    foreach (DaciukState state in states)
-    {
-        LetterGroup group = groups[state];
-        foreach (KeyValuePair<char, DaciukState> transition in state.Transitions)
-        {
-            if (transition.Value.IsFinal)
-            {
-                group.Leaves.Add(transition.Key);
-            }
-
-            if (transition.Value.Transitions.Count > 0)
-            {
-                group.InternalLetters.Add(transition.Key, groups[transition.Value]);
-            }
-        }
-    }
-
-    return groups[root];
-
-    DaciukState CreateState() => new(nextStateId++);
-
-    void MinimizeSuffix(int commonPrefixLength)
-    {
-        for (int depth = previousWord.Length; depth > commonPrefixLength; depth--)
-        {
-            DaciukState parent = path[depth - 1];
-            char letter = previousWord[depth - 1];
-            DaciukState state = path[depth];
-            DaciukStateSignature signature = new(
-                state.IsFinal,
-                state.Transitions
-                    .OrderBy(transition => transition.Key)
-                    .Select(transition => new DaciukTransition(transition.Key, transition.Value.Id))
-                    .ToArray());
-
-            if (registry.TryGetValue(signature, out DaciukState? equivalent))
-            {
-                parent.Transitions[letter] = equivalent;
-            }
-            else
-            {
-                registry.Add(signature, state);
-            }
-
-            path.RemoveAt(depth);
-        }
+        int top = Console.CursorTop - 1;
+        Console.SetCursorPosition(0, top);                    // go to the previous line, column 0
+        Console.Write(new string(' ', Console.BufferWidth));  // overwrite it with spaces
+        Console.SetCursorPosition(0, top);                    // back to column 0 of that line
     }
 }
 
@@ -776,35 +747,6 @@ static byte[] SerializeLetterGroup(LetterGroup letterGroup)
     }
 }
 
-if (args.Length > 0 && args[0] == "--compare")
-{
-    if (args.Length != 2)
-    {
-        Console.WriteLine("Usage: DAWGCompressor.exe --compare [input file]");
-        return 1;
-    }
-
-    string[] comparisonWords = File.ReadAllLines(args[1]);
-
-    System.Diagnostics.Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
-    LetterGroup existingStructure = WordListToLetterGroup(comparisonWords);
-    stopwatch.Stop();
-    TimeSpan existingBuildTime = stopwatch.Elapsed;
-
-    stopwatch.Restart();
-    LetterGroup daciukStructure = WordListToLetterGroupDaciuk(comparisonWords);
-    stopwatch.Stop();
-    TimeSpan daciukBuildTime = stopwatch.Elapsed;
-
-    byte[] existingBytes = SerializeLetterGroup(existingStructure);
-    byte[] daciukBytes = SerializeLetterGroup(daciukStructure);
-
-    Console.WriteLine($"Existing builder: {existingBuildTime.TotalSeconds:F3} seconds, {existingBytes.Length} bytes");
-    Console.WriteLine($"Daciuk builder: {daciukBuildTime.TotalSeconds:F3} seconds, {daciukBytes.Length} bytes");
-    Console.WriteLine($"Size difference (Daciuk - existing): {daciukBytes.Length - existingBytes.Length} bytes");
-    return 0;
-}
-
 if (args.Length < 1)
 {
     Console.WriteLine($"Usage: DAWGCompressor.exe [input file] [output file name (def. {DEFAULT_OUTPUT_FILENAME})] | --compare [input file]");
@@ -817,44 +759,59 @@ string outputFilename = args.Length > 1 ? args[1] : DEFAULT_OUTPUT_FILENAME;
 string[] words = File.ReadAllLines(inputFilename);
 
 LetterGroup wordStructure = WordListToLetterGroup(words);
+
 File.WriteAllBytes(outputFilename, SerializeLetterGroup(wordStructure));
 
 return 0;
 
 record GroupComparison(LetterGroup Intersection, LetterGroup Difference, bool Reversed);
 
-sealed class DaciukState(int id)
+interface IPendingGroup
 {
-    internal int Id { get; } = id;
-    internal bool IsFinal { get; set; }
-    internal Dictionary<char, DaciukState> Transitions { get; } = [];
+    LetterGroup GetGroup();
 }
 
-readonly record struct DaciukTransition(char Letter, int TargetId);
-
-sealed class DaciukStateSignature(bool isFinal, DaciukTransition[] transitions) : IEquatable<DaciukStateSignature>
+record PendingLetterGroup(LetterGroup Group) : IPendingGroup
 {
-    private readonly bool isFinal = isFinal;
-    private readonly DaciukTransition[] transitions = transitions;
+    public LetterGroup GetGroup() => Group;
+}
 
-    public bool Equals(DaciukStateSignature? other)
+/// <summary>
+/// A group to build once the join succeeds, from the letters of <paramref name="Source"/>, or from the ones left over
+/// (<paramref name="RestInternal"/>, <paramref name="RestLeaves"/>) where those are given. Targets that the join replaces
+/// are looked up in <paramref name="Replacements"/> then, so replacements added after this one still apply.
+/// </summary>
+record PendingCollections(LetterGroup Source, KeyValuePair<char, LetterGroup>[]? RestInternal, char[]? RestLeaves, Dictionary<LetterGroup, IPendingGroup> Replacements) : IPendingGroup
+{
+    private LetterGroup? group;
+
+    public LetterGroup GetGroup() => group ??= Build();
+
+    private LetterGroup Build()
     {
-        return other is not null
-            && isFinal == other.isFinal
-            && transitions.AsSpan().SequenceEqual(other.transitions);
-    }
-
-    public override bool Equals(object? obj) => obj is DaciukStateSignature other && Equals(other);
-
-    public override int GetHashCode()
-    {
-        HashCode hash = new();
-        hash.Add(isFinal);
-        foreach (DaciukTransition transition in transitions)
+        Dictionary<char, LetterGroup> internalLetters;
+        if (RestInternal is null)
         {
-            hash.Add(transition.Letter);
-            hash.Add(transition.TargetId);
+            internalLetters = new(Source.InternalLetters.Count);
+            foreach (var (letter, target) in Source.InternalLetters)
+            {
+                internalLetters.Add(letter, GetTrueTarget(target));
+            }
         }
-        return hash.ToHashCode();
+        else
+        {
+            internalLetters = new(RestInternal.Length);
+            foreach (var (letter, target) in RestInternal)
+            {
+                internalLetters.Add(letter, GetTrueTarget(target));
+            }
+        }
+
+        HashSet<char> leaves = RestLeaves is null ? [.. Source.Leaves] : [.. RestLeaves];
+
+        return new(internalLetters, leaves);
     }
+
+    private LetterGroup GetTrueTarget(LetterGroup originalTarget) =>
+        Replacements.TryGetValue(originalTarget, out IPendingGroup? pending) ? pending.GetGroup() : originalTarget;
 }

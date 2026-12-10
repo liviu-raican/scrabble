@@ -1,6 +1,6 @@
 ﻿using System.Collections;
 
-namespace DAWGCompressor
+namespace WordListCompressor
 {
     internal class ByteArrayBuilder(int capacity)
     {
