@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OfficialSet\Scrabble.RO\Scrabble.RO.csproj" />
+    <ProjectReference Include="..\OfficialSet\Scrabble.ODS9\Scrabble.ODS9.csproj" />
     <ProjectReference Include="..\WordSearch\WordSearch.csproj" />
   </ItemGroup>
 

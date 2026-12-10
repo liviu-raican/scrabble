@@ -20,9 +20,9 @@ public static class AnagramQuery
 
     public static Request Parse(string? dictionaryName, string? letters, string? maxAdded, string? limit)
     {
-        if (string.IsNullOrWhiteSpace(dictionaryName) || !DictionaryCatalog.ByName.TryGetValue(dictionaryName.Trim(), out DawgxDictionary? dictionary))
+        if (string.IsNullOrWhiteSpace(dictionaryName) || !DictionaryCatalog.TryGet(dictionaryName, out DawgxDictionary dictionary))
         {
-            throw new WordQuery.BadRequestException(WordQuery.Localized(Messages.UnknownDictionary, string.Join(", ", DictionaryCatalog.ByName.Keys)));
+            throw new WordQuery.BadRequestException(WordQuery.Localized(Messages.UnknownDictionary, string.Join(", ", DictionaryCatalog.Names)));
         }
 
         if (string.IsNullOrWhiteSpace(letters))
@@ -31,7 +31,7 @@ public static class AnagramQuery
         }
 
         string normalized = new([.. WordQuery.Normalize(letters).Where(c => !char.IsWhiteSpace(c))]);
-        if (normalized.Any(c => c is < 'A' or > 'Z'))
+        if (normalized.Any(c => !char.IsLetter(c)))
         {
             throw new WordQuery.BadRequestException(WordQuery.Localized(Messages.LettersOnly));
         }

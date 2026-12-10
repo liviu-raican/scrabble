@@ -55,4 +55,7 @@
   <data name="SearchFailed" xml:space="preserve">
     <value>The search failed.</value>
   </data>
+  <data name="DictionaryUnavailable" xml:space="preserve">
+    <value>The {0} dictionary is not available right now.</value>
+  </data>
 </root>
