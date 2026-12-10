@@ -33,6 +33,10 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; li
 .popup-head h2 { margin: 0; font-size: 1.15rem; flex: 1; }
 .popup-title { flex: 1; }
 .popup-sub { margin: 3px 0 0; font-size: 0.85rem; color: var(--muted); }
+/* Letters just typed in the bag popup, in the subtitle's place: added in green, removed in red. */
+.popup-typed { margin: 3px 0 0; font-family: var(--mono); font-size: 0.85rem; font-weight: 700; line-height: 1.2; letter-spacing: 0.08em; white-space: nowrap; }
+.popup-typed .added { color: var(--accent); }
+.popup-typed .removed { color: var(--danger); }
 /* Typing letters needs a real keyboard: hide the hint on touch-only devices (no mouse or trackpad). */
 @media not (any-pointer: fine) { .popup-sub { display: none; } }
 .popup .close {

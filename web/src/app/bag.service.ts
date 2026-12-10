@@ -115,14 +115,26 @@ export class BagService {
     this.update(letter, (l) => ({ ...l, count: clamp(count, 1, l.max) }));
   }
 
-  /** One more stone of a letter (typed in the bag popup): an unticked letter comes back with a single stone. */
-  addOne(letter: string) {
-    this.update(letter, (l) => (l.enabled ? { ...l, count: Math.min(l.count + 1, l.max) } : { ...l, enabled: true, count: 1 }));
+  /**
+   * One more stone of a letter (typed in the bag popup): an unticked letter comes back with a single stone.
+   * Returns whether the bag changed (not when the letter is already at its maximum).
+   */
+  addOne(letter: string): boolean {
+    const l = this.letters().find((x) => x.letter === letter);
+    if (!l || (l.enabled && l.count >= l.max)) return false;
+    this.update(letter, (l) => (l.enabled ? { ...l, count: l.count + 1 } : { ...l, enabled: true, count: 1 }));
+    return true;
   }
 
-  /** One stone fewer (SHIFT + letter in the bag popup); taking the last one unticks the letter. */
-  removeOne(letter: string) {
-    this.update(letter, (l) => (!l.enabled ? l : l.count > 1 ? { ...l, count: l.count - 1 } : { ...l, enabled: false }));
+  /**
+   * One stone fewer (SHIFT + letter in the bag popup); taking the last one unticks the letter.
+   * Returns whether the bag changed (not when the letter is already unticked).
+   */
+  removeOne(letter: string): boolean {
+    const l = this.letters().find((x) => x.letter === letter);
+    if (!l?.enabled) return false;
+    this.update(letter, (l) => (l.count > 1 ? { ...l, count: l.count - 1 } : { ...l, enabled: false }));
+    return true;
   }
 
   /** The bag's own spelling of a typed letter, if it is in the bag. Only letters: the blank ('?') is not typed. */

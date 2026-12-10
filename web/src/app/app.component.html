@@ -161,7 +161,11 @@
       <div class="popup-head">
         <div class="popup-title">
           <h2>{{ t()['bagTitle'] }}</h2>
-          <p class="popup-sub">{{ t()['bagKeys'] }}</p>
+          @if (typed().length) {
+            <p class="popup-typed" aria-live="polite">@for (k of typed(); track k.id) {<span [class.added]="k.added" [class.removed]="!k.added">{{ k.letter }}</span>}</p>
+          } @else {
+            <p class="popup-sub">{{ t()['bagKeys'] }}</p>
+          }
         </div>
         <button type="button" class="close" [attr.aria-label]="t()['close']" [title]="t()['close']" (click)="closeBag()">×</button>
       </div>

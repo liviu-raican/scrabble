@@ -9,6 +9,11 @@ type Tab = 'pattern' | 'anagram';
 const BAG_COLUMN = 10;
 const LANG_KEY = 'wordfinder.lang';
 const RESULT_LIMIT = 1000;
+/** Letters typed in the bag popup: how many are shown at most, and for how long each. */
+const TYPED_MAX = 15;
+const TYPED_LIFE_MS = 8000;
+
+interface TypedLetter { id: number; letter: string; added: boolean; timer: ReturnType<typeof setTimeout>; }
 
 @Component({
   selector: 'app-root',
@@ -34,6 +39,9 @@ export class AppComponent {
     for (let i = 0; i < ls.length; i += BAG_COLUMN) cols.push(ls.slice(i, i + BAG_COLUMN));
     return cols;
   });
+  /** Keys typed in the bag popup that changed the bag, oldest first; shown instead of the subtitle while any remain. */
+  typed = signal<TypedLetter[]>([]);
+  private typedId = 0;
   tab = signal<Tab>(location.hash === '#anagrame' ? 'anagram' : 'pattern');
 
   pattern = signal('');
@@ -111,13 +119,26 @@ export class AppComponent {
     const letter = this.bag.find(event.key);
     if (!letter) return;
     event.preventDefault();
-    if (event.shiftKey) this.bag.removeOne(letter);
-    else this.bag.addOne(letter);
+    const added = !event.shiftKey;
+    if (added ? this.bag.addOne(letter) : this.bag.removeOne(letter)) this.pushTyped(letter, added);
+  }
+
+  /** Queue a typed letter for 8 s; past 15 letters the oldest goes first. */
+  private pushTyped(letter: string, added: boolean) {
+    const id = ++this.typedId;
+    const timer = setTimeout(() => this.typed.update((q) => q.filter((t) => t.id !== id)), TYPED_LIFE_MS);
+    this.typed.update((q) => {
+      const next = [...q, { id, letter, added, timer }];
+      next.splice(0, Math.max(0, next.length - TYPED_MAX)).forEach((t) => clearTimeout(t.timer));
+      return next;
+    });
   }
 
   @HostListener('document:keydown.escape')
   closeBag() {
     this.bagOpen.set(false);
+    this.typed().forEach((t) => clearTimeout(t.timer));
+    this.typed.set([]);
   }
 
   countLabel(n: number): string {
