@@ -1,8 +1,8 @@
 # WordFinder API
 
 HTTP-triggered Azure Functions (isolated worker, .NET 10) that expose `WordSearch.WordFinder` over the embedded
-dictionaries, each played with its official letter bag: `LOC5` (Romanian), `ODS9` (French), `UK` and `US` (English),
-`ES` (Spanish), `IT` (Italian) and `DE` (German), listed in that order by `GET /api/dictionaries`.
+dictionaries, each played with its official letter bag: `LOC5` (Romanian) and `ODS9` (French), listed in that
+order by `GET /api/dictionaries`.
 
 ## Endpoint
 

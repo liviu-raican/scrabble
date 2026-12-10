@@ -1,13 +1,8 @@
 using System.Collections.Concurrent;
 using Dictionary;
 using Scrabble.Definition;
-using Scrabble.DE;
-using Scrabble.ES;
-using Scrabble.IT;
 using Scrabble.ODS9;
 using Scrabble.RO;
-using Scrabble.UK;
-using Scrabble.US;
 
 namespace WordFinder.Functions;
 
@@ -24,11 +19,6 @@ public static class DictionaryCatalog
     {
         ["LOC5"] = new(RomanianGame.Bag, () => RomanianGame.Dictionary),
         ["ODS9"] = new(FrenchGame.Bag, () => FrenchGame.Dictionary),
-        ["UK"] = new(EnglishUKGame.Bag, () => EnglishUKGame.Dictionary),
-        ["US"] = new(EnglishUSGame.Bag, () => EnglishUSGame.Dictionary),
-        ["ES"] = new(SpanishGame.Bag, () => SpanishGame.Dictionary),
-        ["IT"] = new(ItalianGame.Bag, () => ItalianGame.Dictionary),
-        ["DE"] = new(GermanGame.Bag, () => GermanGame.Dictionary),
     };
 
     /// <summary>Dictionary → the letter bag a game with that dictionary uses (filled as dictionaries load).</summary>

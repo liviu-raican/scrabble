@@ -18,11 +18,6 @@
   <ItemGroup>
     <ProjectReference Include="..\OfficialSet\Scrabble.RO\Scrabble.RO.csproj" />
     <ProjectReference Include="..\OfficialSet\Scrabble.ODS9\Scrabble.ODS9.csproj" />
-    <ProjectReference Include="..\OfficialSet\Scrabble.UK\Scrabble.UK.csproj" />
-    <ProjectReference Include="..\OfficialSet\Scrabble.US\Scrabble.US.csproj" />
-    <ProjectReference Include="..\OfficialSet\Scrabble.ES\Scrabble.ES.csproj" />
-    <ProjectReference Include="..\OfficialSet\Scrabble.IT\Scrabble.IT.csproj" />
-    <ProjectReference Include="..\OfficialSet\Scrabble.DE\Scrabble.DE.csproj" />
     <ProjectReference Include="..\WordSearch\WordSearch.csproj" />
   </ItemGroup>
 
