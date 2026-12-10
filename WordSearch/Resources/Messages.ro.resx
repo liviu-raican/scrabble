@@ -28,4 +28,19 @@
   <data name="LengthRuleValueTooLarge" xml:space="preserve">
     <value>valoarea regulii de lungime este prea mare</value>
   </data>
+  <data name="LetterGroupInvalidCharacter" xml:space="preserve">
+    <value>într-un grup de litere pot apărea doar litere și un singur &apos;#&apos;, nu &apos;{0}&apos;</value>
+  </data>
+  <data name="CrosswordNeedsOneHash" xml:space="preserve">
+    <value>un grup de încrucișare trebuie să aibă exact un &apos;#&apos;</value>
+  </data>
+  <data name="MiniBagStartsWithNumber" xml:space="preserve">
+    <value>un sac nu poate începe cu un număr: scrie litera înaintea numărului</value>
+  </data>
+  <data name="MiniBagInvalidCharacter" xml:space="preserve">
+    <value>într-un sac pot apărea doar litere, numere și &apos;?&apos;, nu &apos;{0}&apos;</value>
+  </data>
+  <data name="NotNeedsGroup" xml:space="preserve">
+    <value>după &apos;!&apos; trebuie să urmeze un grup între paranteze rotunde, de exemplu !(A*)</value>
+  </data>
 </root>

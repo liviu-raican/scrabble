@@ -117,8 +117,10 @@
   @if (tab() === 'pattern') {
     <aside class="help">
       <h2>{{ t()['helpTitle'] }}</h2>
+      @for (section of syntaxSections; track $index) {
+      @if ($index > 0) { <h3>{{ t()['specialTitle'] }}</h3> }
       <dl>
-        @for (s of syntax; track s.key) {
+        @for (s of section; track s.key) {
           <div class="item">
             <dt><code>{{ s.token }}</code></dt>
             <dd>
@@ -143,6 +145,7 @@
           </div>
         }
       </dl>
+      }
       <p class="note">{{ t()['helpIntro'] }}</p>
     </aside>
   } @else {
@@ -156,7 +159,10 @@
   <div class="overlay" (click)="closeBag()">
     <div class="popup" role="dialog" aria-modal="true" [attr.aria-label]="t()['bagTitle']" (click)="$event.stopPropagation()">
       <div class="popup-head">
-        <h2>{{ t()['bagTitle'] }}</h2>
+        <div class="popup-title">
+          <h2>{{ t()['bagTitle'] }}</h2>
+          <p class="popup-sub">{{ t()['bagKeys'] }}</p>
+        </div>
         <button type="button" class="close" [attr.aria-label]="t()['close']" [title]="t()['close']" (click)="closeBag()">×</button>
       </div>
       <div class="bag-grid">
@@ -167,7 +173,7 @@
                 <input type="checkbox" [checked]="l.enabled" [attr.aria-label]="l.letter"(change)="bag.setEnabled(l.letter, $any($event.target).checked)">
                 <span class="tile">{{ l.letter }}</span>
                 @if (l.enabled) {
-                  <input type="number" class="count" [class.at-max]="l.count === l.max" min="1" [max]="l.max"
+                  <input type="number" class="count" [class.at-max]="l.count === l.max" min="0" [max]="l.max"
                          [value]="l.count" [attr.aria-label]="l.letter"
                          (input)="bag.setCount(l.letter, $any($event.target).valueAsNumber)"
                          (blur)="$any($event.target).value = l.count">

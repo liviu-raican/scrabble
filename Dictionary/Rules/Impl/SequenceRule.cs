@@ -1,6 +1,4 @@
-﻿using System.Data;
-
-namespace Dictionary.Rules.Impl
+﻿namespace Dictionary.Rules.Impl
 {
     public class SequenceRule(params IEnumerable<IRule> rules) : IRule
     {
@@ -27,14 +25,13 @@ namespace Dictionary.Rules.Impl
             {
                 // A null range is unbounded, and so is a sum of ranges that no longer fits in a uint.
                 ulong? maxRange = innerStates.Aggregate((ulong?)0, (sum, s) => sum is null || s.MaxRange is null ? null : sum + s.MaxRange.Value);
-                return new(MinChars: (uint)innerStates.Sum(s => s.MinChars), MaxRange: maxRange is null or >= uint.MaxValue ? null : (uint)maxRange);
+                return new(MinChars: (uint)innerStates.Sum(s => s.MinChars), MaxRange: maxRange is null or uint.MaxValue ? null : (uint)maxRange);
             }
 
             private readonly IRule[] rules;
             private readonly RuleState[] startingStates;
-            private readonly Dictionary<IRule, int> ruleIndexMap;
             private readonly Stack<List<RuleProcessor>> explorers;
-            private readonly Dictionary<RuleProcessor, IRule> processorMap;
+            private readonly Dictionary<RuleProcessor, int> processorMap;
 
             public Processor(params IEnumerable<IRule> rules) : this(rules, [.. rules.Select(r => r.StartingState)])
             {
@@ -45,7 +42,6 @@ namespace Dictionary.Rules.Impl
                 this.rules = [.. rules];
                 this.startingStates = [.. startingStates.Select(s => s!)];
 
-                ruleIndexMap = rules.Select((r, i) => new KeyValuePair<IRule, int>(r, i)).ToDictionary(p => p.Key, p => p.Value);
                 processorMap = [];
 
                 explorers = [];
@@ -56,7 +52,7 @@ namespace Dictionary.Rules.Impl
                 {
                     RuleProcessor processor = this.rules[index].GetProcessor();
                     firstProcessors.Add(processor);
-                    processorMap.Add(processor, this.rules[index]);
+                    processorMap.Add(processor, index);
                 }
                 explorers.Push(firstProcessors);
             }
@@ -72,7 +68,7 @@ namespace Dictionary.Rules.Impl
                 {
                     if (explorer.TryPushChar(c))
                     {
-                        int index = ruleIndexMap[processorMap[explorer]] + 1;
+                        int index = processorMap[explorer] + 1;
                         if (explorer.State.Satisfied)
                         {   
                             if (index < rules.Length)
@@ -110,7 +106,7 @@ namespace Dictionary.Rules.Impl
                 {
                     RuleProcessor newProcessor = rules[newIndex].GetProcessor();
                     newExplorers.Add(newProcessor);
-                    processorMap.Add(newProcessor, rules[newIndex]);
+                    processorMap.Add(newProcessor, newIndex);
 
                     RuleState stateOfRemainingRules = GetNonNullRuleState(startingStates.Skip(newIndex));
                     minChars = uint.Min(minChars, stateOfRemainingRules.MinChars);
@@ -120,7 +116,7 @@ namespace Dictionary.Rules.Impl
                 explorers.Push(newExplorers);
                 if (newExplorers.Count > 0)
                 {
-                    return new(minChars, maxChars - minChars);
+                    return new(minChars, maxChars == uint.MaxValue ? null : maxChars - minChars);
                 }
                 else
                 {

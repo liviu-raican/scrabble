@@ -106,8 +106,30 @@ export class BagService {
     this.update(letter, (l) => ({ ...l, enabled }));
   }
 
+  /** A count of 0 or less (e.g. the down arrow at 1) unticks the letter and keeps its count, so ticking restores it. */
   setCount(letter: string, count: number) {
+    if (!Number.isNaN(count) && count < 1) {
+      this.update(letter, (l) => ({ ...l, enabled: false }));
+      return;
+    }
     this.update(letter, (l) => ({ ...l, count: clamp(count, 1, l.max) }));
+  }
+
+  /** One more stone of a letter (typed in the bag popup): an unticked letter comes back with a single stone. */
+  addOne(letter: string) {
+    this.update(letter, (l) => (l.enabled ? { ...l, count: Math.min(l.count + 1, l.max) } : { ...l, enabled: true, count: 1 }));
+  }
+
+  /** One stone fewer (SHIFT + letter in the bag popup); taking the last one unticks the letter. */
+  removeOne(letter: string) {
+    this.update(letter, (l) => (!l.enabled ? l : l.count > 1 ? { ...l, count: l.count - 1 } : { ...l, enabled: false }));
+  }
+
+  /** The bag's own spelling of a typed letter, if it is in the bag. Only letters: the blank ('?') is not typed. */
+  find(key: string): string | null {
+    const k = key.normalize('NFC').toUpperCase();
+    if (!/^\p{L}$/u.test(k)) return null;
+    return this.letters().some((l) => l.letter === k) ? k : null;
   }
 
   private update(letter: string, f: (l: BagLetter) => BagLetter) {

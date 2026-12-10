@@ -31,6 +31,10 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; li
 }
 .popup-head { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
 .popup-head h2 { margin: 0; font-size: 1.15rem; flex: 1; }
+.popup-title { flex: 1; }
+.popup-sub { margin: 3px 0 0; font-size: 0.85rem; color: var(--muted); }
+/* Typing letters needs a real keyboard: hide the hint on touch-only devices (no mouse or trackpad). */
+@media not (any-pointer: fine) { .popup-sub { display: none; } }
 .popup .close {
   width: 32px; height: 32px; padding: 0; cursor: pointer; font: 400 22px/1 system-ui, sans-serif;
   border: 1px solid var(--border); border-radius: 50%; background: none; color: var(--muted);

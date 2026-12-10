@@ -19,7 +19,8 @@ export class AppComponent {
   private api = inject(WordApiService);
 
   readonly langs = LANGS;
-  readonly syntax = SYNTAX;
+  /** Ordinary patterns, then the special ones (those with a collapsible description), listed last under their own heading. */
+  readonly syntaxSections = [SYNTAX.filter((s) => !s.examples), SYNTAX.filter((s) => s.examples)];
   lang = signal<Lang>(this.loadLang());
   t = computed(() => TEXT[this.lang()]);
 
@@ -93,6 +94,25 @@ export class AppComponent {
   dictionaryError(): string | null {
     const e = this.bag.loadError();
     return e === 'network' ? this.t()['network'] : e;
+  }
+
+  /**
+   * In the bag popup, typing a letter adds one of its stones and SHIFT + letter removes one. Keys go to the number
+   * boxes as usual while one of them has the focus. Only letters react; the blank is changed with its own box.
+   */
+  @HostListener('document:keydown', ['$event'])
+  onBagKey(event: KeyboardEvent) {
+    // AltGr (reported as Ctrl+Alt on Windows) types letters such as Ă, so it is allowed through.
+    const shortcut = (event.ctrlKey || event.altKey) && !event.getModifierState('AltGraph');
+    if (!this.bagOpen() || shortcut || event.metaKey || event.key.length !== 1) return;
+    const target = event.target as HTMLElement | null;
+    if (target instanceof HTMLInputElement && target.type !== 'checkbox') return;
+
+    const letter = this.bag.find(event.key);
+    if (!letter) return;
+    event.preventDefault();
+    if (event.shiftKey) this.bag.removeOne(letter);
+    else this.bag.addOne(letter);
   }
 
   @HostListener('document:keydown.escape')

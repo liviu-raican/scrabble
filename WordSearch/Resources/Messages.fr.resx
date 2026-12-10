@@ -28,4 +28,19 @@
   <data name="LengthRuleValueTooLarge" xml:space="preserve">
     <value>la valeur de la règle de longueur est trop grande</value>
   </data>
+  <data name="LetterGroupInvalidCharacter" xml:space="preserve">
+    <value>seules des lettres et un seul &apos;#&apos; peuvent figurer dans un groupe de lettres, pas &apos;{0}&apos;</value>
+  </data>
+  <data name="CrosswordNeedsOneHash" xml:space="preserve">
+    <value>un groupe de croisement doit contenir exactement un &apos;#&apos;</value>
+  </data>
+  <data name="MiniBagStartsWithNumber" xml:space="preserve">
+    <value>un sac ne peut pas commencer par un nombre : écris la lettre avant son nombre</value>
+  </data>
+  <data name="MiniBagInvalidCharacter" xml:space="preserve">
+    <value>seuls des lettres, des nombres et &apos;?&apos; peuvent figurer dans un sac, pas &apos;{0}&apos;</value>
+  </data>
+  <data name="NotNeedsGroup" xml:space="preserve">
+    <value>&apos;!&apos; doit être suivi d’un groupe entre parenthèses, par exemple !(A*)</value>
+  </data>
 </root>
