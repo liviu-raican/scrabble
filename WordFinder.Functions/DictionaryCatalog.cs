@@ -18,7 +18,7 @@ public static class DictionaryCatalog
     private static readonly IReadOnlyDictionary<string, Entry> Entries = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase)
     {
         ["LOC5"] = new(RomanianGame.Bag, () => RomanianGame.Dictionary),
-        ["ODS9"] = new(FrenchGame.Bag, () => FrenchGame.Dictionary),
+        ["FR"] = new(FrenchGame.Bag, () => FrenchGame.Dictionary),
     };
 
     /// <summary>Dictionary → the letter bag a game with that dictionary uses (filled as dictionaries load).</summary>
