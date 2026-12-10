@@ -7,6 +7,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="dictionary.dawgx">
+      <LogicalName>dictionary.dawgx</LogicalName>
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\Scrabble\Scrabble.csproj" />
     <ProjectReference Include="..\..\Dictionary\Dictionary.csproj" />
   </ItemGroup>
