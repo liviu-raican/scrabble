@@ -47,7 +47,7 @@ from `Resources/Messages*.resx` in each project (English neutral, Romanian and F
 | `!(x)` | any group of letters that `x` does not match, e.g. `!(A*)` is any group not starting with A. The round brackets are required. |
 | `{ABC}` | a group containing all these letters, in any order, possibly with others (only letters allowed) |
 | `{CA#A}` | one letter that makes a dictionary word when put in place of `#` (only letters and exactly one `#`) |
-| `x@{A3B?}` | `x` may only use the stones of this mini-bag: letters and `?` (blank), each optionally followed by a count, so `{A3BAA2}` is six A and one B. The stones must exist in the full letter bag. |
+| `x@{A3B?}` | `x` may only use the stones of this mini-bag: letters and `?`, each optionally followed by a count, so `{A3BAA2}` is six A and one B. Each `?` allows one more stone from the rest of the full letter bag, so `{CA?2}` is C, A and any two other stones. The letters must exist in the full letter bag. |
 
 Precedence works like regular expressions: a sequence binds tightest, then `&`, then `|`. So `CA?|PA?` means `(CA?)|(PA?)`, `{5}&C*` needs no parentheses, and `{5}&C*|*A` means `({5}&C*)|(*A)`. Use parentheses to scope an alternative inside a word, as in `CA(S|R)A`. A mini-bag `@{...}` binds loosest: it applies to everything on its left up to the enclosing bracket, so `CA|PA@{P?}` bags `(CA|PA)` while `{3}(#@{ABCD})` bags only `#`. `{` followed by a digit, `-` or `}` is a length rule; anything else is a letter group.
 

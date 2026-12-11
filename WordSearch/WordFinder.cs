@@ -44,7 +44,7 @@ public sealed class WordFinder(DawgxDictionary dictionary)
 
         IRule patternRule = new PatternParser(pattern, playingBag, dictionary).Parse();
 
-        return new AllRule([patternRule, new ValueRule(playingBag, minValue, maxValueRange)]);
+        return new AllRule([patternRule, new ValueRule(playingBag, 0, minValue, maxValueRange)]);
     }
 
     private sealed class PatternParser(string pattern, PlayingBag playingBag, DawgxDictionary dictionary)
@@ -256,7 +256,7 @@ public sealed class WordFinder(DawgxDictionary dictionary)
         }
 
         /// <summary>
-        /// The <c>{...}</c> after '@': letters and '?' (a blank), each optionally followed by a count, e.g. <c>{A3B?}</c>.
+        /// The <c>{...}</c> after '@': letters and '?' (one more stone from the rest of the full letter bag, outside this mini-bag), each optionally followed by a count, e.g. <c>{A3B?}</c>.
         /// The stones must exist in the full letter bag; <paramref name="rule"/> may then only use these stones.
         /// </summary>
         private AllRule ParseMiniBag(IRule rule)
@@ -265,6 +265,7 @@ public sealed class WordFinder(DawgxDictionary dictionary)
             Require('{');
 
             List<char?> stones = [];
+            uint allowedOutsideStones = 0;
             while (position < pattern.Length && pattern[position] != '}')
             {
                 char c = pattern[position];
@@ -291,7 +292,14 @@ public sealed class WordFinder(DawgxDictionary dictionary)
                     count = MaxMiniBagCount; // More than any bag holds, so the PlayingBag constructor rejects it below.
                 }
 
-                stones.AddRange(Enumerable.Repeat<char?>(c == '?' ? null : c, count));
+                if (c == '?')
+                {
+                    allowedOutsideStones += (uint)count;
+                }
+                else
+                {
+                    stones.AddRange(Enumerable.Repeat((char?)c, count));
+                }
             }
 
             Require('}');
@@ -307,7 +315,7 @@ public sealed class WordFinder(DawgxDictionary dictionary)
                 throw Error(ex.Message);
             }
 
-            return new AllRule(rule, new ValueRule(miniBag));
+            return new AllRule(rule, new ValueRule(miniBag, allowedOutsideStones));
         }
 
         private const int MaxMiniBagCount = 1000;
