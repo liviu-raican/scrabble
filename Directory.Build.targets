@@ -1,0 +1,14 @@
+<Project>
+
+  <!--
+    The Messages classes are generated from Resources\Messages.resx by MSBuild (GenerateSource=true),
+    inside the CoreResGen target. Visual Studio's design-time build, which feeds IntelliSense, skips
+    that target, so the generated class never reaches the editor and every Resources.Messages use is
+    underlined even though the real build succeeds. Run resource generation in design-time builds too.
+  -->
+  <Target Name="GenerateResxSourceForDesignTime"
+          BeforeTargets="CoreCompile"
+          DependsOnTargets="PrepareResources"
+          Condition="'$(DesignTimeBuild)' == 'true' and '@(EmbeddedResource->WithMetadataValue('GenerateSource', 'true'))' != ''" />
+
+</Project>
