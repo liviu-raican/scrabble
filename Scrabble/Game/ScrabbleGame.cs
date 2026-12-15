@@ -4,6 +4,7 @@ using Dictionary.Rules.Impl;
 using Scrabble.Definition;
 using Scrabble.Rule;
 using System.Collections.Concurrent;
+using System.Numerics;
 using System.Text;
 using static Scrabble.Game.PlayedWord;
 
@@ -413,6 +414,9 @@ namespace Scrabble.Game
                 throw new Exception(Resources.Messages.LettersNotAvailable);
             }
 
+            Dictionary<char, uint> bagStonesDictionary = bagStones.OfType<char>().GroupBy(c => c).ToDictionary(g => g.Key, g => (uint)g.Count());
+            uint bagStonesJokers = (uint)bagStones.Count(c => c == null);
+
             BlockingCollection<PlayedWord> results = [];
             List<Task> positionalSearches = [];
 
@@ -447,25 +451,108 @@ namespace Scrabble.Game
                                 {
                                     foreach (string word in Dictionary.FindWords(rule))
                                     {
-                                        PlayedWordStone[] playedStones = [.. word.Select(
-                                            (l, i) =>
+                                        PlayedWordStone?[] playedStones = new PlayedWordStone[word.Length];
+
+                                        // score data
+                                        uint wordFactor = slot.Squares[word.Length - 1].WordFactor;
+                                        uint?[] letterWeights = [.. word.Zip(slot.Squares, (letter, square) => (uint?)(square.LetterCrossFactor is null ? null : (Bag.Letters.TryGetValue(letter, out LetterDefinition? definition) ? definition.Value : 0) * (square.WordFactor + (square.CrossValue is null ? 0 : square.LetterCrossFactor.Value))))];
+                                        uint fullScore = (uint)letterWeights.Zip(slot.Squares).Sum(zip => (zip.First ?? 0) + (zip.Second.CrossValue ?? 0));
+
+                                        uint totalMandatoryJokers = 0;
+                                        uint totalJokers = bagStonesJokers;
+                                        Dictionary<char, uint> mandatoryJokers = [];
+                                        foreach (var letterEntry in word.Where((c, i) => !slot.Field[i]).GroupBy(c => c).ToDictionary(g => g.Key, g => (uint)g.Count()))
+                                        {
+                                            if (!bagStonesDictionary.TryGetValue(letterEntry.Key, out uint count) && (count = 0) == 0 || count < letterEntry.Value)
                                             {
-                                                Coords coords = GetNewCoords(searchHorizontal, searchRow, searchColumn, i)!;
-                                                BoardStone? existing = stones[coords.Row, coords.Column];
-                                                if (existing == null)
+                                                uint jokersNeeded = letterEntry.Value - count;
+                                                mandatoryJokers[letterEntry.Key] = jokersNeeded;
+                                                totalMandatoryJokers += jokersNeeded;
+                                            }
+                                        }
+
+                                        // backtracking to generate jokerful words
+                                        uint variantScore = fullScore;
+                                        int i = 0;
+                                        while (i >= 0)
+                                        {
+                                            if (slot.Field[i])
+                                            {
+                                                if (playedStones[i] == null)
                                                 {
-                                                    return new PlayedWordStone(new BoardStone(l), true);
+                                                    Coords coords = GetNewCoords(searchHorizontal, searchRow, searchColumn, i)!;
+                                                    playedStones[i++] = new(stones[coords.Row, coords.Column]!, false);
                                                 }
                                                 else
                                                 {
-                                                    return new PlayedWordStone(existing, false);
+                                                    playedStones[i--] = null;
                                                 }
                                             }
-                                            )];
+                                            else
+                                            {
+                                                PlayedWordStone? playedStone = playedStones[i];
+                                                char letter = word[i];
+                                                if (playedStone == null)
+                                                {
+                                                    if (totalMandatoryJokers == totalJokers && (mandatoryJokers.TryGetValue(letter, out uint count) ? count : 0) > 0)
+                                                    {
+                                                        totalMandatoryJokers--;
+                                                        mandatoryJokers[letter]--;
+                                                        totalJokers--;
 
-                                        BoardStone[] wordStones = [.. playedStones.Select(p => p.Stone)];
+                                                        variantScore -= letterWeights[i]!.Value;
 
-                                        results.Add(new PlayedWord(searchHorizontal, searchRow, searchColumn, playedStones, CalculateScore(searchHorizontal, searchRow, searchColumn, wordStones)));
+                                                        playedStones[i++] = new(new(letter, true), true);
+                                                    }
+                                                    else
+                                                    {
+                                                        playedStones[i++] = new(new(letter), true);
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    if (playedStone.Stone.Joker)
+                                                    {
+                                                        totalJokers++;
+                                                        if (totalJokers == totalMandatoryJokers && mandatoryJokers.TryGetValue(letter, out uint count))
+                                                        {
+                                                            totalMandatoryJokers++;
+                                                            mandatoryJokers[letter] = count + 1;
+                                                        }
+
+                                                        variantScore += letterWeights[i]!.Value;
+
+                                                        playedStones[i--] = null;
+                                                    }
+                                                    else
+                                                    {
+                                                        if (totalJokers == 0 || (mandatoryJokers.TryGetValue(letter, out uint count) ? count : (count = 0)) == 0 && totalJokers == totalMandatoryJokers)
+                                                        {
+                                                            playedStones[i--] = null;
+                                                        }
+                                                        else
+                                                        {
+                                                            totalJokers--;
+                                                            if (count > 0)
+                                                            {
+                                                                totalMandatoryJokers--;
+                                                                mandatoryJokers[letter] = count - 1;
+                                                            }
+
+                                                            variantScore -= letterWeights[i]!.Value;
+
+                                                            playedStones[i++] = new(new(letter, true), true);
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            if (i == word.Length)
+                                            {
+                                                results.Add(new PlayedWord(searchHorizontal, searchRow, searchColumn, playedStones!, variantScore));
+                                                i--;
+                                            }
+                                        }
                                     }
                                 }
                                 ));
@@ -621,7 +708,7 @@ namespace Scrabble.Game
             uint distance = 0;
             while (sideCoords != null)
             {
-                if (slotChart[sideCoords.Row, sideCoords.Column]?.Field.Length < ++distance)
+                if (slotChart[sideCoords.Row, sideCoords.Column]?.Squares.Length < ++distance)
                 {
                     break;
                 }
@@ -670,7 +757,6 @@ namespace Scrabble.Game
             Atom[,] atomChart = horizontal ? horizontalAtoms : verticalAtoms;
 
             Coords? coords = new(row, column);
-            Atom atom;
             uint lettersUsed = 0;
             bool letterUsed = false;
             Stack<List<IRule>> ruleGroups = [];
@@ -679,12 +765,13 @@ namespace Scrabble.Game
             uint freeSquares = 0;
             bool connected = false;
             uint index = 0;
-            List<bool> field = [];
+            List<SquareScore> squareScores = [];
             uint maxLength = 0;
+            uint wordFactor = 1;
 
             do
             {
-                atom = atomChart[coords.Row, coords.Column];
+                Atom atom = atomChart[coords.Row, coords.Column];
 
                 if (index == 0 && !atom.FreeBefore)
                 {
@@ -726,8 +813,14 @@ namespace Scrabble.Game
                         ruleSpan.Add(new SetRule(atom.Adjacent.AllowedLetters));
                     }
 
+                    Multiplier? multiplier = Board[coords.Row, coords.Column];
+
                     letterUsed = true;
-                    field.Add(false);
+                    squareScores.Add(new(
+                        wordFactor *= multiplier?.Type == MultiplierType.Word ? multiplier.Factor : 1,
+                        multiplier?.Factor ?? 1,
+                        atom.Adjacent?.AddedValue * (multiplier?.Type == MultiplierType.Word ? multiplier.Factor : 1))
+                        );
                 }
                 else
                 {
@@ -739,7 +832,9 @@ namespace Scrabble.Game
                         blockBuilder.Clear();
                     }
 
-                    field.Add(true);
+                    BoardStone stone = GameBoard[coords.Row, coords.Column]!;
+
+                    squareScores.Add(new(wordFactor, null, stone.Joker ? 0 : Bag.Letters[stone.Letter].Value));
                 }
 
                 bool addRuleGroup = false;
@@ -784,7 +879,7 @@ namespace Scrabble.Game
             }
             else
             {
-                slotChart[row, column] = new(ruleGroups.Aggregate<List<IRule>, IRule?>(null, (accum, r) => accum is null ? (r.Count == 1 ? r[0] : new SequenceRule(r)) : new SequenceRule(r.Append(new OptionalRule(accum))))!, [.. field.Take((int)maxLength)]);
+                slotChart[row, column] = new(ruleGroups.Aggregate<List<IRule>, IRule?>(null, (accum, r) => accum is null ? (r.Count == 1 ? r[0] : new SequenceRule(r)) : new SequenceRule(r.Append(new OptionalRule(accum))))!, [.. squareScores.Take((int)maxLength)]);
             }
         }
 

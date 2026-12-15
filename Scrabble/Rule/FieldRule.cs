@@ -52,7 +52,7 @@ namespace Scrabble.Rule
                         }
                     }
 
-                    newStoneCount = playingBag.TotalStones - 1;
+                    newStoneCount = playingBag.TotalStones;
                 }
                 
                 RuleState? newState = GetRuleState(field, Length + 1, newStoneCount);

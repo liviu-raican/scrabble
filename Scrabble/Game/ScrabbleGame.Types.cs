@@ -7,7 +7,19 @@ namespace Scrabble.Game
 	{
 		private record Adjacent(HashSet<char> AllowedLetters, uint AddedValue);
 
-		private record WordSlot(IRule WordRule, bool[] Field);
+		private interface IScoreSquare
+		{
+			uint LetterFactor { get; }
+			uint WordFactor { get; }
+			uint Added { get; }
+        }
+
+		private record SquareScore(uint WordFactor, uint? LetterCrossFactor, uint? CrossValue);
+
+		private record WordSlot(IRule WordRule, SquareScore[] Squares)
+		{
+			internal bool[] Field { get; } = [.. Squares.Select(sq => sq.LetterCrossFactor is null)];
+		}
 
 		private class Atom
 		{
@@ -17,7 +29,7 @@ namespace Scrabble.Game
 			internal bool FreeAfter { get; init; }
 			internal bool Free { get; init; }
 			internal Adjacent? Adjacent { get; init; }
-			internal bool IsConnected => !FreeBefore || !FreeAfter || !Free || Adjacent?.AllowedLetters != null || isCenter;
+			internal bool IsConnected => !FreeBefore || !FreeAfter || !Free || Adjacent != null || isCenter;
 
 			internal Atom(bool freeBefore, bool freeAfter, bool free = true)
 			{

@@ -13,7 +13,10 @@ namespace Scrabble.Rule
             return new Processor(bag, outsideStonesAllowed, minValue, valueRange);
         }
 
-        private class Processor(PlayingBag bag, uint outsideStonesAllowed, uint minValue, uint? valueRange) : RuleProcessor(GetRuleState(minValue, valueRange, 0, bag, bag, outsideStonesAllowed) ?? throw new ArgumentException(Resources.Messages.BagCannotReachValue))
+        private class Processor(PlayingBag bag, uint outsideStonesAllowed, uint minValue, uint? valueRange)
+            : RuleProcessor(
+                GetRuleState(minValue, valueRange, 0, bag, bag, outsideStonesAllowed)
+                ?? throw new ArgumentException(Scrabble.Resources.Messages.BagCannotReachValue))
         {
             internal static RuleState? GetRuleState(uint minValue, uint? valueRange, uint currentValue, PlayingBag bag, PlayingBag additionalBag, uint outsideStonesAllowed)
             {
