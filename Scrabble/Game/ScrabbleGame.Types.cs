@@ -1,4 +1,5 @@
 ﻿using Dictionary.Rules;
+using Scrabble.Definition;
 using System.Text.RegularExpressions;
 
 namespace Scrabble.Game
@@ -14,11 +15,11 @@ namespace Scrabble.Game
 			uint Added { get; }
         }
 
-		private record SquareScore(uint WordFactor, uint? LetterCrossFactor, uint? CrossValue);
+		private record SquareScore(uint WordFactor, Multiplier? Multiplier, uint? CrossValue);
 
 		private record WordSlot(IRule WordRule, SquareScore[] Squares)
 		{
-			internal bool[] Field { get; } = [.. Squares.Select(sq => sq.LetterCrossFactor is null)];
+			internal bool[] Field { get; } = [.. Squares.Select(sq => sq.Multiplier is null)];
 		}
 
 		private class Atom
@@ -55,6 +56,12 @@ namespace Scrabble.Game
 		{
 			internal uint To { get; } = From + Span;
         }
+
+		private class MandatoryJokers(uint jokers, uint inWord)
+		{
+			internal uint Jokers { get; set; } = jokers;
+			internal uint InWord { get; set; } = inWord;
+		}
 
         [GeneratedRegex(@"\([^)]+\)|.")]
         private static partial Regex PlayedWordRegex();

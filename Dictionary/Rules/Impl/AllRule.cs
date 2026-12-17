@@ -11,54 +11,45 @@
 
         private class Processor(params IEnumerable<IRule> rules) : RuleProcessor(GetRuleState([.. rules.Select(r => r.StartingState)]) ?? throw new ArgumentException(Resources.Messages.NotAllRulesSatisfiable, nameof(rules)))
         {
-            internal static RuleState? GetRuleState(RuleState?[] innerStates)
+            internal static RuleState? GetRuleState(IEnumerable<RuleState?> innerStates)
             {
-                if (innerStates.Any(s => s == null))
+                uint minChars = 0;
+                uint maxChars = uint.MaxValue;
+                foreach (RuleState? state in innerStates)
                 {
-                    return null;
-                }
-                
-                uint minChars = innerStates.Max(s => s!.MinChars);
-                uint maxChars = innerStates.Min(s => s!.MaxChars);
+                    if (state is null)
+                    {
+                        return null;
+                    }
 
-                if (minChars > maxChars)
-                {
-                    return null;
+                    minChars = uint.Max(minChars, state.MinChars);
+                    maxChars = uint.Min(maxChars, state.MaxChars);
                 }
 
-                return new(MinChars: minChars, MaxRange: maxChars - minChars);
+                return minChars <= maxChars ? new(MinChars: minChars, MaxRange: maxChars - minChars) : null;
             }
 
             private readonly RuleProcessor[] processors = [.. rules.Select(r => r.GetProcessor())];
 
             protected override RuleState? AddChar(char c)
             {
-                List<RuleProcessor> succesfulProcessors = [];
-                foreach (var processor in processors)
+                int pushed = 0;
+                while (pushed < processors.Length && processors[pushed].TryPushChar(c))
                 {
-                    if (processor.TryPushChar(c))
-                    {
-                        succesfulProcessors.Add(processor);
-                    }
-                    else
-                    {
-                        break;
-                    }
+                    pushed++;
                 }
 
                 RuleState? nextState;
-                if (succesfulProcessors.Count == processors.Length && (nextState = GetRuleState([.. succesfulProcessors.Select(p => p.State)])) != null)
+                if (pushed == processors.Length && (nextState = GetRuleState(processors.Select(p => p.State))) != null)
                 {
                     return nextState;
                 }
-                else
+
+                for (int i = 0; i < pushed; i++)
                 {
-                    foreach (var processor in succesfulProcessors)
-                    {
-                        processor.PopChar();
-                    }
-                    return null;
+                    processors[i].PopChar();
                 }
+                return null;
             }
 
             protected override void Undo()

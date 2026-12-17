@@ -2,11 +2,67 @@
 {
     public class SequenceRule(params IEnumerable<IRule> rules) : IRule
     {
-        public RuleState? StartingState => Processor.GetRuleState([.. rules.Select(r => r.StartingState)]);
+        // Computed once per rule and shared by all its processors: the slot rules create nested processors very often.
+        private readonly Lazy<Plan> plan = new(() => new Plan([.. rules]));
+
+        public RuleState? StartingState => plan.Value.StartingState;
 
         public RuleProcessor GetProcessor()
         {
-            return new Processor(rules);
+            return new Processor(plan.Value);
+        }
+
+        private sealed class Plan
+        {
+            internal IRule[] Rules { get; }
+            internal RuleState?[] StartingStates { get; }
+            internal RuleState? StartingState { get; }
+            internal uint[] SuffixMinChars { get; } = [];
+            internal ulong?[] SuffixMaxRange { get; } = [];
+            internal int[][] NewIndexRuns { get; } = [];
+
+            internal Plan(IRule[] rules)
+            {
+                Rules = rules;
+                StartingStates = [.. rules.Select(r => r.StartingState)];
+                StartingState = Processor.GetRuleState(StartingStates);
+                if (StartingState is null)
+                {
+                    return;
+                }
+
+                SuffixMinChars = new uint[rules.Length + 1];
+                SuffixMaxRange = new ulong?[rules.Length + 1];
+                SuffixMaxRange[rules.Length] = 0;
+                for (int i = rules.Length - 1; i >= 0; i--)
+                {
+                    SuffixMinChars[i] = SuffixMinChars[i + 1] + StartingStates[i]!.MinChars;
+                    SuffixMaxRange[i] = SuffixMaxRange[i + 1] is null || StartingStates[i]!.MaxRange is null ? null : SuffixMaxRange[i + 1] + StartingStates[i]!.MaxRange!.Value;
+                }
+                NewIndexRuns = [.. Enumerable.Range(0, rules.Length + 1).Select(GetNewProcessorIndicesFromIndex)];
+            }
+
+            private int[] GetNewProcessorIndicesFromIndex(int index)
+            {
+                List<int> newIndices = [];
+
+                while (index < Rules.Length)
+                {
+                    if (StartingStates[index]!.CanContinue)
+                    {
+                        newIndices.Add(index);
+
+                        if (!StartingStates[index]!.Satisfied)
+                        {
+                            break;
+                        }
+                    }
+
+                    index++;
+                }
+
+                return [.. newIndices];
+            }
         }
 
         private class Processor : RuleProcessor
@@ -29,28 +85,39 @@
             }
 
             private readonly IRule[] rules;
-            private readonly RuleState[] startingStates;
             private readonly Stack<List<RuleProcessor>> explorers;
             private readonly Dictionary<RuleProcessor, int> processorMap;
+            private readonly uint[] suffixMinChars;
+            private readonly ulong?[] suffixMaxRange;
+            private readonly int[][] newIndexRuns;
 
-            public Processor(params IEnumerable<IRule> rules) : this(rules, [.. rules.Select(r => r.StartingState)])
+            // Same result as GetNonNullRuleState over the given state followed by the starting states from index on.
+            private (uint MinChars, uint MaxChars) RemainingBounds(RuleState? first, int index)
             {
+                ulong? maxRange = suffixMaxRange[index];
+                uint minChars = suffixMinChars[index];
+                if (first is not null)
+                {
+                    minChars += first.MinChars;
+                    maxRange = maxRange is null || first.MaxRange is null ? null : maxRange + first.MaxRange.Value;
+                }
+                return (minChars, maxRange is null || maxRange >= uint.MaxValue ? uint.MaxValue : minChars + (uint)maxRange);
             }
 
-            private Processor(IEnumerable<IRule> rules, RuleState?[] startingStates) : base(GetRuleState(startingStates) ?? throw new ArgumentException(Resources.Messages.NotAllRulesSatisfiable, nameof(rules)))
+            internal Processor(Plan plan) : base(plan.StartingState ?? throw new ArgumentException(Resources.Messages.NotAllRulesSatisfiable, "rules"))
             {
-                this.rules = [.. rules];
-                this.startingStates = [.. startingStates.Select(s => s!)];
+                rules = plan.Rules;
+                suffixMinChars = plan.SuffixMinChars;
+                suffixMaxRange = plan.SuffixMaxRange;
+                newIndexRuns = plan.NewIndexRuns;
 
                 processorMap = [];
 
                 explorers = [];
                 List<RuleProcessor> firstProcessors = [];
-                List<int> startingIndices = GetNewProcessorIndicesFromIndex();
-
-                foreach (int index in startingIndices)
+                foreach (int index in newIndexRuns[0])
                 {
-                    RuleProcessor processor = this.rules[index].GetProcessor();
+                    RuleProcessor processor = rules[index].GetProcessor();
                     firstProcessors.Add(processor);
                     processorMap.Add(processor, index);
                 }
@@ -60,7 +127,7 @@
             protected override RuleState? AddChar(char c)
             {
                 List<RuleProcessor> newExplorers = [];
-                HashSet<int> newProcessorIndices = [];
+                ulong newProcessorIndices = 0;
                 uint minChars = uint.MaxValue;
                 uint maxChars = 0;
                 bool pushed = false;
@@ -70,20 +137,17 @@
                     {
                         int index = processorMap[explorer] + 1;
                         if (explorer.State.Satisfied)
-                        {   
-                            if (index < rules.Length)
+                        {
+                            foreach (int newIndex in newIndexRuns[index])
                             {
-                                foreach (int newIndex in GetNewProcessorIndicesFromIndex(index))
-                                {
-                                    newProcessorIndices.Add(newIndex);
-                                }
+                                newProcessorIndices |= 1UL << newIndex;
                             }
                         }
 
-                        RuleState stateOfRemainingRules = GetNonNullRuleState(startingStates.Skip(index).Prepend(explorer.State));
-                        minChars = uint.Min(minChars, stateOfRemainingRules.MinChars);
-                        maxChars = uint.Max(maxChars, stateOfRemainingRules.MaxChars);
-                        
+                        var (remainingMin, remainingMax) = RemainingBounds(explorer.State, index);
+                        minChars = uint.Min(minChars, remainingMin);
+                        maxChars = uint.Max(maxChars, remainingMax);
+
                         if (explorer.State.CanContinue)
                         {
                             newExplorers.Add(explorer);
@@ -102,15 +166,20 @@
                     return null;
                 }
 
-                foreach (int newIndex in newProcessorIndices)
+                for (int newIndex = 0; newProcessorIndices != 0; newIndex++, newProcessorIndices >>= 1)
                 {
+                    if ((newProcessorIndices & 1) == 0)
+                    {
+                        continue;
+                    }
+
                     RuleProcessor newProcessor = rules[newIndex].GetProcessor();
                     newExplorers.Add(newProcessor);
                     processorMap.Add(newProcessor, newIndex);
 
-                    RuleState stateOfRemainingRules = GetNonNullRuleState(startingStates.Skip(newIndex));
-                    minChars = uint.Min(minChars, stateOfRemainingRules.MinChars);
-                    maxChars = uint.Max(maxChars, stateOfRemainingRules.MaxChars);
+                    var (remainingMin, remainingMax) = RemainingBounds(null, newIndex);
+                    minChars = uint.Min(minChars, remainingMin);
+                    maxChars = uint.Max(maxChars, remainingMax);
                 }
 
                 explorers.Push(newExplorers);
@@ -137,28 +206,6 @@
                         processorMap.Remove(processor);
                     }
                 }
-            }
-
-            private List<int> GetNewProcessorIndicesFromIndex(int index = 0)
-            {
-                List<int> newIndices = [];
-
-                while (index < rules.Length)
-                {
-                    if (startingStates[index].CanContinue)
-                    {
-                        newIndices.Add(index);
-
-                        if (!startingStates[index].Satisfied)
-                        {
-                            break;
-                        }
-                    }
-
-                    index++;
-                }
-
-                return newIndices;
             }
         }
     }

@@ -4,7 +4,6 @@ using Dictionary.Rules.Impl;
 using Scrabble.Definition;
 using Scrabble.Rule;
 using System.Collections.Concurrent;
-using System.Numerics;
 using System.Text;
 using static Scrabble.Game.PlayedWord;
 
@@ -138,7 +137,7 @@ namespace Scrabble.Game
             // play is valid
 
             // calculate the score
-            uint score = CalculateScore(horizontal, row, column, word);
+            uint score = CalculateScore2(slot, [.. word.Select(s => s.Joker ? null : (char?)s.Letter)], out _);
 
             // remove the stones from the bag
             foreach (char? letter in newStones)
@@ -424,7 +423,7 @@ namespace Scrabble.Game
             {
                 for (uint column = 0; column < Board.Columns; column++)
                 {
-                    foreach (bool horizontal in new bool[] { true, false })
+                    foreach (bool horizontal in playedWords.Count > 0 ? [true, false] : new bool[] {true})
                     {
                         IRule? slotRule;
                         WordSlot? slot = horizontal ? horizontalSlots[row, column] : verticalSlots[row, column];
@@ -433,13 +432,13 @@ namespace Scrabble.Game
                         {
                             IRule rule = condition == null ?
                             new AllRule(
-                                slotRule = slot.WordRule,
-                                new FieldRule(new(Bag, bagStones), slot.Field)
+                                new FieldRule(new(Bag, bagStones), slot.Field),
+                                slotRule = slot.WordRule
                                 ) :
                             new AllRule(
-                                slotRule = slot.WordRule,
                                 new FieldRule(new(Bag, bagStones), slot.Field),
-                                condition
+                                condition,
+                                slotRule = slot.WordRule
                                 );
 
                             uint searchRow = row;
@@ -449,25 +448,50 @@ namespace Scrabble.Game
                             positionalSearches.Add(Task.Run(
                                 () =>
                                 {
+                                    char?[] wordBuffer = new char?[slot.Squares.Length];
+
                                     foreach (string word in Dictionary.FindWords(rule))
                                     {
                                         PlayedWordStone?[] playedStones = new PlayedWordStone[word.Length];
 
                                         // score data
-                                        uint wordFactor = slot.Squares[word.Length - 1].WordFactor;
-                                        uint?[] letterWeights = [.. word.Zip(slot.Squares, (letter, square) => (uint?)(square.LetterCrossFactor is null ? null : (Bag.Letters.TryGetValue(letter, out LetterDefinition? definition) ? definition.Value : 0) * (square.WordFactor + (square.CrossValue is null ? 0 : square.LetterCrossFactor.Value))))];
-                                        uint fullScore = (uint)letterWeights.Zip(slot.Squares).Sum(zip => (zip.First ?? 0) + (zip.Second.CrossValue ?? 0));
+                                        for (int k = 0; k < word.Length; k++)
+                                        {
+                                            wordBuffer[k] = word[k];
+                                        }
+                                        uint fullScore = CalculateScore2(slot, wordBuffer.AsSpan(0, word.Length), out uint?[] letterWeights);
 
-                                        uint totalMandatoryJokers = 0;
+                                        // without jokers every new letter comes from the rack, so the word has exactly one version
+                                        if (bagStonesJokers == 0)
+                                        {
+                                            for (int k = 0; k < word.Length; k++)
+                                            {
+                                                if (slot.Field[k])
+                                                {
+                                                    Coords coords = GetNewCoords(searchHorizontal, searchRow, searchColumn, k)!;
+                                                    playedStones[k] = new(stones[coords.Row, coords.Column]!, false);
+                                                }
+                                                else
+                                                {
+                                                    playedStones[k] = new(new(word[k]), true);
+                                                }
+                                            }
+                                            results.Add(new PlayedWord(searchHorizontal, searchRow, searchColumn, playedStones!, fullScore));
+                                            continue;
+                                        }
+
+
                                         uint totalJokers = bagStonesJokers;
-                                        Dictionary<char, uint> mandatoryJokers = [];
+                                        uint totalMandatoryJokers = 0;
+                                        Dictionary<char, MandatoryJokers> mandatoryJokers = [];
+                                        bool[] mandatoryJokerUsed = new bool[word.Length];
                                         foreach (var letterEntry in word.Where((c, i) => !slot.Field[i]).GroupBy(c => c).ToDictionary(g => g.Key, g => (uint)g.Count()))
                                         {
                                             if (!bagStonesDictionary.TryGetValue(letterEntry.Key, out uint count) && (count = 0) == 0 || count < letterEntry.Value)
                                             {
-                                                uint jokersNeeded = letterEntry.Value - count;
-                                                mandatoryJokers[letterEntry.Key] = jokersNeeded;
-                                                totalMandatoryJokers += jokersNeeded;
+                                                uint jokerCount = letterEntry.Value - count;
+                                                mandatoryJokers[letterEntry.Key] = new(jokerCount, letterEntry.Value);
+                                                totalMandatoryJokers += jokerCount;
                                             }
                                         }
 
@@ -492,13 +516,15 @@ namespace Scrabble.Game
                                             {
                                                 PlayedWordStone? playedStone = playedStones[i];
                                                 char letter = word[i];
+                                                mandatoryJokers.TryGetValue(letter, out MandatoryJokers? mandatory);
                                                 if (playedStone == null)
                                                 {
-                                                    if (totalMandatoryJokers == totalJokers && (mandatoryJokers.TryGetValue(letter, out uint count) ? count : 0) > 0)
+                                                    if (mandatory is not null && mandatory.Jokers == mandatory.InWord)
                                                     {
+                                                        mandatory.Jokers--;
                                                         totalMandatoryJokers--;
-                                                        mandatoryJokers[letter]--;
                                                         totalJokers--;
+                                                        mandatoryJokerUsed[i] = true;
 
                                                         variantScore -= letterWeights[i]!.Value;
 
@@ -508,17 +534,20 @@ namespace Scrabble.Game
                                                     {
                                                         playedStones[i++] = new(new(letter), true);
                                                     }
+
+                                                    mandatory?.InWord -= 1;
                                                 }
                                                 else
                                                 {
                                                     if (playedStone.Stone.Joker)
                                                     {
-                                                        totalJokers++;
-                                                        if (totalJokers == totalMandatoryJokers && mandatoryJokers.TryGetValue(letter, out uint count))
+                                                        if (mandatoryJokerUsed[i])
                                                         {
+                                                            mandatory!.Jokers++;
                                                             totalMandatoryJokers++;
-                                                            mandatoryJokers[letter] = count + 1;
                                                         }
+                                                        mandatory?.InWord += 1;
+                                                        totalJokers++;
 
                                                         variantScore += letterWeights[i]!.Value;
 
@@ -526,17 +555,24 @@ namespace Scrabble.Game
                                                     }
                                                     else
                                                     {
-                                                        if (totalJokers == 0 || (mandatoryJokers.TryGetValue(letter, out uint count) ? count : (count = 0)) == 0 && totalJokers == totalMandatoryJokers)
+                                                        if (totalJokers == 0 || (mandatory is null || mandatory.Jokers == 0) && totalMandatoryJokers == totalJokers)
                                                         {
+                                                            mandatory?.InWord += 1;
+
                                                             playedStones[i--] = null;
                                                         }
                                                         else
                                                         {
                                                             totalJokers--;
-                                                            if (count > 0)
+                                                            if (mandatory?.Jokers > 0)
                                                             {
                                                                 totalMandatoryJokers--;
-                                                                mandatoryJokers[letter] = count - 1;
+                                                                mandatory.Jokers--;
+                                                                mandatoryJokerUsed[i] = true;
+                                                            }
+                                                            else
+                                                            {
+                                                                mandatoryJokerUsed[i] = false;
                                                             }
 
                                                             variantScore -= letterWeights[i]!.Value;
@@ -549,13 +585,14 @@ namespace Scrabble.Game
 
                                             if (i == word.Length)
                                             {
-                                                results.Add(new PlayedWord(searchHorizontal, searchRow, searchColumn, playedStones!, variantScore));
+                                                results.Add(new PlayedWord(searchHorizontal, searchRow, searchColumn, [.. playedStones!], variantScore));
                                                 i--;
                                             }
                                         }
                                     }
                                 }
-                                ));
+                                )
+                                );
                         }
                     }
                 }
@@ -567,6 +604,45 @@ namespace Scrabble.Game
             {
                 yield return playedWord;
             }
+        }
+
+        /// <summary>
+        /// Scores <paramref name="word"/> played from the start of <paramref name="slot"/>, using the slot's precomputed square data.
+        /// A null letter is a joker and is worth 0. Letters on squares that already hold a stone are ignored: the stone's value comes from the slot.
+        /// <paramref name="letterWeights"/> gets, for each newly placed letter, how much it adds to the total (null for squares that already hold a stone),
+        /// so the score of a variant with more jokers is the full score minus the weights of the letters turned into jokers.
+        /// </summary>
+        private uint CalculateScore2(WordSlot slot, ReadOnlySpan<char?> word, out uint?[] letterWeights)
+        {
+            uint wordFactor = slot.Squares[word.Length - 1].WordFactor;
+            letterWeights = new uint?[word.Length];
+            uint score = 0;
+            int newLetterCount = 0;
+
+            for (int k = 0; k < word.Length; k++)
+            {
+                SquareScore square = slot.Squares[k];
+                if (square.Multiplier is null)
+                {
+                    // stone already on the board
+                    score += (square.CrossValue ?? 0) * wordFactor;
+                    continue;
+                }
+
+                char? letter = word[k];
+                uint letterValue = letter is char c && Bag.Letters.TryGetValue(c, out LetterDefinition? definition) ? definition.Value : 0;
+                uint weight = letterValue * (wordFactor * (square.Multiplier.Type == MultiplierType.Letter ? square.Multiplier.Factor : 1) + (square.CrossValue is null ? 0 : square.Multiplier.Factor));
+                letterWeights[k] = weight;
+                score += weight + (square.CrossValue ?? 0);
+                newLetterCount++;
+            }
+
+            if (newLetterCount >= 7)
+            {
+                score += 50;
+            }
+
+            return score;
         }
 
         private uint CalculateScore(bool horizontal, uint row, uint column, BoardStone[] word)
@@ -818,7 +894,7 @@ namespace Scrabble.Game
                     letterUsed = true;
                     squareScores.Add(new(
                         wordFactor *= multiplier?.Type == MultiplierType.Word ? multiplier.Factor : 1,
-                        multiplier?.Factor ?? 1,
+                        multiplier ?? new(MultiplierType.Letter, 1),
                         atom.Adjacent?.AddedValue * (multiplier?.Type == MultiplierType.Word ? multiplier.Factor : 1))
                         );
                 }
@@ -847,6 +923,7 @@ namespace Scrabble.Game
                         if (freeSquares > 0)
                         {
                             ruleSpan.Add(freeSquares > 1 ? new LengthRule(freeSquares) : new CharRule());
+                            freeSquares = 0;
                         }
 
                         addRuleGroup = true;
