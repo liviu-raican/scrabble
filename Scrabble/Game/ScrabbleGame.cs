@@ -4,6 +4,7 @@ using Dictionary.Rules.Impl;
 using Scrabble.Definition;
 using Scrabble.Rule;
 using System.Collections.Concurrent;
+using System.Reflection.Metadata.Ecma335;
 using System.Text;
 using static Scrabble.Game.PlayedWord;
 
@@ -19,8 +20,6 @@ namespace Scrabble.Game
         private readonly WordSlot?[,] horizontalSlots;
         private readonly WordSlot?[,] verticalSlots;
         private readonly Stack<PlayedWord> playedWords;
-        private readonly Dictionary<uint, Range> pendingHorizontalSlotUpdates;
-        private readonly Dictionary<uint, Range> pendingVerticalSlotUpdates;
 
         public Board Board { get; }
         public LetterBag Bag { get; }
@@ -29,6 +28,7 @@ namespace Scrabble.Game
         public PlayedWord[] PlayedWords => [.. playedWords.Reverse()];
         public GameBoard GameBoard { get; }
         public PlayingBagView PlayingBagView { get; }
+        public uint PlaysCount => (uint)playedWords.Count;
 
         public ScrabbleGame(Board board, LetterBag bag, DawgxDictionary dictionary)
         {
@@ -58,15 +58,39 @@ namespace Scrabble.Game
             horizontalSlots = new WordSlot?[board.Rows, board.Columns];
             verticalSlots = new WordSlot?[board.Rows, board.Columns];
 
-            pendingHorizontalSlotUpdates = [];
-            pendingVerticalSlotUpdates = [];
+            Dictionary<uint, Range> pendingHorizontalSlotUpdates = [];
+            Dictionary<uint, Range> pendingVerticalSlotUpdates = [];
 
-            TryReplaceAtom(true, center.Row, center.Column, new());
-            TryReplaceAtom(false, center.Row, center.Column, new());
+            TryReplaceAtom(true, center.Row, center.Column, new(), pendingHorizontalSlotUpdates);
+            TryReplaceAtom(false, center.Row, center.Column, new(), pendingVerticalSlotUpdates);
 
-            UpdatePendingSlots();
+            UpdatePendingSlots(true, pendingHorizontalSlotUpdates);
+            UpdatePendingSlots(false, pendingVerticalSlotUpdates);
 
             playedWords = [];
+        }
+
+        public ScrabbleGame(ScrabbleGame original)
+        {
+            Board = original.Board;
+            Bag = original.Bag;
+            Dictionary = original.Dictionary;
+
+            playingBag = new(original.playingBag);
+            PlayingBagView = new(playingBag);
+
+            stones = (BoardStone?[,])original.stones.Clone();
+            GameBoard = new(stones);
+
+            center = original.center;
+
+            horizontalAtoms = (Atom[,])original.horizontalAtoms.Clone();
+            verticalAtoms = (Atom[,])original.verticalAtoms.Clone();
+
+            horizontalSlots = (WordSlot?[,])original.horizontalSlots.Clone();
+            verticalSlots = (WordSlot?[,])original.verticalSlots.Clone();
+
+            playedWords = new(original.playedWords.Reverse());
         }
 
         public PlayedWord PlayWord(bool horizontal, uint row, uint column, string word)
@@ -137,7 +161,7 @@ namespace Scrabble.Game
             // play is valid
 
             // calculate the score
-            uint score = CalculateScore2(slot, [.. word.Select(s => s.Joker ? null : (char?)s.Letter)], out _);
+            uint score = CalculateScore(slot, [.. word.Select(s => s.Joker ? null : (char?)s.Letter)], out _);
 
             // remove the stones from the bag
             foreach (char? letter in newStones)
@@ -149,6 +173,8 @@ namespace Scrabble.Game
             Atom[,] atomLineChart = horizontal ? horizontalAtoms : verticalAtoms;
             Atom[,] atomCrossChart = horizontal ? verticalAtoms : horizontalAtoms;
             PlayedWordStone[] playedStones = new PlayedWordStone[word.Length];
+            Dictionary<uint, Range> pendingHorizontalSlotUpdates = [];
+            Dictionary<uint, Range> pendingVerticalSlotUpdates = [];
             for (int i = 0; i < word.Length; i++)
             {
                 Coords coords = GetNewCoords(horizontal, row, column, i)!;
@@ -162,9 +188,9 @@ namespace Scrabble.Game
                     stones[coords.Row, coords.Column] = word[i];
 
                     // update atoms in word
-                    TryReplaceAtom(horizontal, coords.Row, coords.Column, new(i == 0, i == word.Length - 1, false));
+                    TryReplaceAtomHelper(horizontal, coords.Row, coords.Column, new(i == 0, i == word.Length - 1, false));
                     Atom currentCrossAtom = atomCrossChart[coords.Row, coords.Column];
-                    TryReplaceAtom(!horizontal, coords.Row, coords.Column, new(currentCrossAtom.FreeBefore, currentCrossAtom.FreeAfter, false));
+                    TryReplaceAtomHelper(!horizontal, coords.Row, coords.Column, new(currentCrossAtom.FreeBefore, currentCrossAtom.FreeAfter, false));
 
                     // update atoms coming across to word
                     Coords? crossCoords = GetNewCoords(!horizontal, coords.Row, coords.Column, -1);
@@ -174,11 +200,11 @@ namespace Scrabble.Game
                         Atom preLineAtom = atomLineChart[crossCoords.Row, crossCoords.Column];
                         if (preCrossAtom.Free)
                         {
-                            TryReplaceAtom(!horizontal, crossCoords.Row, crossCoords.Column, preCrossAtom.Adjacent == null ? new(preCrossAtom.FreeBefore, false) : new(preCrossAtom.FreeBefore, false, preCrossAtom.Adjacent));
+                            TryReplaceAtomHelper(!horizontal, crossCoords.Row, crossCoords.Column, preCrossAtom.Adjacent == null ? new(preCrossAtom.FreeBefore, false) : new(preCrossAtom.FreeBefore, false, preCrossAtom.Adjacent));
                         }
                         else
                         {
-                            TryReplaceAtom(!horizontal, crossCoords.Row, crossCoords.Column, new(preCrossAtom.FreeBefore, false, false));
+                            TryReplaceAtomHelper(!horizontal, crossCoords.Row, crossCoords.Column, new(preCrossAtom.FreeBefore, false, false));
                             while (crossCoords != null && !(preLineAtom = atomLineChart[crossCoords.Row, crossCoords.Column]).Free)
                             {
                                 crossCoords = GetNewCoords(!horizontal, crossCoords.Row, crossCoords.Column, -1);
@@ -187,7 +213,7 @@ namespace Scrabble.Game
 
                         if (crossCoords != null)
                         {
-                            TryReplaceAtom(horizontal, crossCoords.Row, crossCoords.Column, new(preLineAtom.FreeBefore, preLineAtom.FreeAfter, GetAdjacent(horizontal, crossCoords.Row, crossCoords.Column)!));
+                            TryReplaceAtomHelper(horizontal, crossCoords.Row, crossCoords.Column, new(preLineAtom.FreeBefore, preLineAtom.FreeAfter, GetAdjacent(horizontal, crossCoords.Row, crossCoords.Column)!));
                         }
                     }
 
@@ -199,11 +225,11 @@ namespace Scrabble.Game
                         Atom postLineAtom = atomLineChart[crossCoords.Row, crossCoords.Column];
                         if (postCrossAtom.Free)
                         {
-                            TryReplaceAtom(!horizontal, crossCoords.Row, crossCoords.Column, postCrossAtom.Adjacent == null ? new(false, postCrossAtom.FreeAfter) : new(false, postCrossAtom.FreeAfter, postCrossAtom.Adjacent));
+                            TryReplaceAtomHelper(!horizontal, crossCoords.Row, crossCoords.Column, postCrossAtom.Adjacent == null ? new(false, postCrossAtom.FreeAfter) : new(false, postCrossAtom.FreeAfter, postCrossAtom.Adjacent));
                         }
                         else
                         {
-                            TryReplaceAtom(!horizontal, crossCoords.Row, crossCoords.Column, new(false, postCrossAtom.FreeAfter, false));
+                            TryReplaceAtomHelper(!horizontal, crossCoords.Row, crossCoords.Column, new(false, postCrossAtom.FreeAfter, false));
                             while (crossCoords != null && !(postLineAtom = atomLineChart[crossCoords.Row, crossCoords.Column]).Free)
                             {
                                 crossCoords = GetNewCoords(!horizontal, crossCoords.Row, crossCoords.Column, 1);
@@ -212,14 +238,14 @@ namespace Scrabble.Game
 
                         if (crossCoords != null)
                         {
-                            TryReplaceAtom(horizontal, crossCoords.Row, crossCoords.Column, new(postLineAtom.FreeBefore, postLineAtom.FreeAfter, GetAdjacent(horizontal, crossCoords.Row, crossCoords.Column)!));
+                            TryReplaceAtomHelper(horizontal, crossCoords.Row, crossCoords.Column, new(postLineAtom.FreeBefore, postLineAtom.FreeAfter, GetAdjacent(horizontal, crossCoords.Row, crossCoords.Column)!));
                         }
                     }
                 }
                 else
                 {
                     // update atom in word
-                    TryReplaceAtom(horizontal, coords.Row, coords.Column, new(i == 0, i == word.Length - 1, false));
+                    TryReplaceAtomHelper(horizontal, coords.Row, coords.Column, new(i == 0, i == word.Length - 1, false));
                 }
             }
 
@@ -229,11 +255,11 @@ namespace Scrabble.Game
             {
                 Atom currentAtom = atomLineChart[sideCoords.Row, sideCoords.Column];
                 Atom newAtom = currentAtom.Adjacent == null ? new(currentAtom.FreeBefore, false) : new(currentAtom.FreeBefore, false, currentAtom.Adjacent);
-                TryReplaceAtom(horizontal, sideCoords.Row, sideCoords.Column, newAtom);
+                TryReplaceAtomHelper(horizontal, sideCoords.Row, sideCoords.Column, newAtom);
 
                 currentAtom = atomCrossChart[sideCoords.Row, sideCoords.Column];
                 newAtom = new(currentAtom.FreeBefore, currentAtom.FreeAfter, GetAdjacent(!horizontal, sideCoords.Row, sideCoords.Column)!);
-                TryReplaceAtom(!horizontal, sideCoords.Row, sideCoords.Column, newAtom);
+                TryReplaceAtomHelper(!horizontal, sideCoords.Row, sideCoords.Column, newAtom);
             }
 
             // update atoms after word
@@ -242,21 +268,27 @@ namespace Scrabble.Game
             {
                 Atom currentAtom = atomLineChart[sideCoords.Row, sideCoords.Column];
                 Atom newAtom = currentAtom.Adjacent == null ? new(false, currentAtom.FreeAfter) : new(false, currentAtom.FreeAfter, currentAtom.Adjacent);
-                TryReplaceAtom(horizontal, sideCoords.Row, sideCoords.Column, newAtom);
+                TryReplaceAtomHelper(horizontal, sideCoords.Row, sideCoords.Column, newAtom);
 
                 currentAtom = atomCrossChart[sideCoords.Row, sideCoords.Column];
                 newAtom = new(currentAtom.FreeBefore, currentAtom.FreeAfter, GetAdjacent(!horizontal, sideCoords.Row, sideCoords.Column)!);
-                TryReplaceAtom(!horizontal, sideCoords.Row, sideCoords.Column, newAtom);
+                TryReplaceAtomHelper(!horizontal, sideCoords.Row, sideCoords.Column, newAtom);
             }
 
             // update slots
-            UpdatePendingSlots();
+            UpdatePendingSlots(true, pendingHorizontalSlotUpdates);
+            UpdatePendingSlots(false, pendingVerticalSlotUpdates);
 
             // Add the played word to the list
             PlayedWord playedWord = new(horizontal, row, column, playedStones, score);
             playedWords.Push(playedWord);
 
             return playedWord;
+
+            void TryReplaceAtomHelper(bool horizontal, uint row, uint column, Atom newAtom)
+            {
+                TryReplaceAtom(horizontal, row, column, newAtom, horizontal ? pendingHorizontalSlotUpdates : pendingVerticalSlotUpdates);
+            }
         }
 
         public bool Undo()
@@ -282,7 +314,8 @@ namespace Scrabble.Game
             // update the atoms and board
             Atom[,] atomLineChart = word.Horizontal ? horizontalAtoms : verticalAtoms;
             Atom[,] atomCrossChart = word.Horizontal ? verticalAtoms : horizontalAtoms;
-
+            Dictionary<uint, Range> pendingHorizontalSlotUpdates = [];
+            Dictionary<uint, Range> pendingVerticalSlotUpdates = [];
             for (int i = 0; i < word.Stones.Length; i++)
             {
                 PlayedWordStone playedStone = word.Stones[i];
@@ -296,19 +329,19 @@ namespace Scrabble.Game
                     // update atoms in word
                     if (coords == center)
                     {
-                        TryReplaceAtom(true, coords.Row, coords.Column, new());
-                        TryReplaceAtom(false, coords.Row, coords.Column, new());
+                        TryReplaceAtomHelper(true, coords.Row, coords.Column, new());
+                        TryReplaceAtomHelper(false, coords.Row, coords.Column, new());
                     }
                     else
                     {
                         Adjacent? lineAdjacent = GetAdjacent(word.Horizontal, coords.Row, coords.Column);
                         bool freeBefore = i == 0 || word.Stones[i - 1].Played;
                         bool freeAfter = i == word.Stones.Length - 1 || word.Stones[i + 1].Played;
-                        TryReplaceAtom(word.Horizontal, coords.Row, coords.Column, lineAdjacent == null ? new(freeBefore, freeAfter) : new(freeBefore, freeAfter, lineAdjacent));
+                        TryReplaceAtomHelper(word.Horizontal, coords.Row, coords.Column, lineAdjacent == null ? new(freeBefore, freeAfter) : new(freeBefore, freeAfter, lineAdjacent));
 
                         Adjacent? crossAdjacent = GetAdjacent(!word.Horizontal, coords.Row, coords.Column);
                         Atom currentCrossAtom = atomCrossChart[coords.Row, coords.Column];
-                        TryReplaceAtom(!word.Horizontal, coords.Row, coords.Column, crossAdjacent == null ? new(currentCrossAtom.FreeBefore, currentCrossAtom.FreeAfter) : new(currentCrossAtom.FreeBefore, currentCrossAtom.FreeAfter, crossAdjacent));
+                        TryReplaceAtomHelper(!word.Horizontal, coords.Row, coords.Column, crossAdjacent == null ? new(currentCrossAtom.FreeBefore, currentCrossAtom.FreeAfter) : new(currentCrossAtom.FreeBefore, currentCrossAtom.FreeAfter, crossAdjacent));
                     }
 
                     // update atoms coming across to word
@@ -319,11 +352,11 @@ namespace Scrabble.Game
                         Atom preLineAtom = atomLineChart[crossCoords.Row, crossCoords.Column];
                         if (preCrossAtom.Free)
                         {
-                            TryReplaceAtom(!word.Horizontal, crossCoords.Row, crossCoords.Column, preCrossAtom.Adjacent == null ? new(preCrossAtom.FreeBefore, true) : new(preCrossAtom.FreeBefore, true, preCrossAtom.Adjacent));
+                            TryReplaceAtomHelper(!word.Horizontal, crossCoords.Row, crossCoords.Column, preCrossAtom.Adjacent == null ? new(preCrossAtom.FreeBefore, true) : new(preCrossAtom.FreeBefore, true, preCrossAtom.Adjacent));
                         }
                         else
                         {
-                            TryReplaceAtom(!word.Horizontal, crossCoords.Row, crossCoords.Column, new(preCrossAtom.FreeBefore, true, false));
+                            TryReplaceAtomHelper(!word.Horizontal, crossCoords.Row, crossCoords.Column, new(preCrossAtom.FreeBefore, true, false));
                             while (crossCoords != null && !(preLineAtom = atomLineChart[crossCoords.Row, crossCoords.Column]).Free)
                             {
                                 crossCoords = GetNewCoords(!word.Horizontal, crossCoords.Row, crossCoords.Column, -1);
@@ -332,7 +365,7 @@ namespace Scrabble.Game
                         if (crossCoords != null)
                         {
                             Adjacent? crossAdjacent = GetAdjacent(word.Horizontal, crossCoords.Row, crossCoords.Column);
-                            TryReplaceAtom(word.Horizontal, crossCoords.Row, crossCoords.Column,
+                            TryReplaceAtomHelper(word.Horizontal, crossCoords.Row, crossCoords.Column,
                                 crossAdjacent == null ?
                                 new(preLineAtom.FreeBefore, preLineAtom.FreeAfter) :
                                 new(preLineAtom.FreeBefore, preLineAtom.FreeAfter, crossAdjacent));
@@ -347,11 +380,11 @@ namespace Scrabble.Game
                         Atom postLineAtom = atomLineChart[crossCoords.Row, crossCoords.Column];
                         if (postCrossAtom.Free)
                         {
-                            TryReplaceAtom(!word.Horizontal, crossCoords.Row, crossCoords.Column, postCrossAtom.Adjacent == null ? new(true, postCrossAtom.FreeAfter) : new(true, postCrossAtom.FreeAfter, postCrossAtom.Adjacent));
+                            TryReplaceAtomHelper(!word.Horizontal, crossCoords.Row, crossCoords.Column, postCrossAtom.Adjacent == null ? new(true, postCrossAtom.FreeAfter) : new(true, postCrossAtom.FreeAfter, postCrossAtom.Adjacent));
                         }
                         else
                         {
-                            TryReplaceAtom(!word.Horizontal, crossCoords.Row, crossCoords.Column, new(true, postCrossAtom.FreeAfter, false));
+                            TryReplaceAtomHelper(!word.Horizontal, crossCoords.Row, crossCoords.Column, new(true, postCrossAtom.FreeAfter, false));
                             while (crossCoords != null && !(postLineAtom = atomLineChart[crossCoords.Row, crossCoords.Column]).Free)
                             {
                                 crossCoords = GetNewCoords(!word.Horizontal, crossCoords.Row, crossCoords.Column, 1);
@@ -360,7 +393,7 @@ namespace Scrabble.Game
                         if (crossCoords != null)
                         {
                             Adjacent? crossAdjacent = GetAdjacent(word.Horizontal, crossCoords.Row, crossCoords.Column);
-                            TryReplaceAtom(word.Horizontal, crossCoords.Row, crossCoords.Column,
+                            TryReplaceAtomHelper(word.Horizontal, crossCoords.Row, crossCoords.Column,
                                 crossAdjacent == null ?
                                 new(postLineAtom.FreeBefore, postLineAtom.FreeAfter) :
                                 new(postLineAtom.FreeBefore, postLineAtom.FreeAfter, crossAdjacent));
@@ -372,7 +405,7 @@ namespace Scrabble.Game
                     // update atom in word
                     bool freeBefore = i == 0 || word.Stones[i - 1].Played;
                     bool freeAfter = i == word.Stones.Length - 1 || word.Stones[i + 1].Played;
-                    TryReplaceAtom(word.Horizontal, coords.Row, coords.Column, new(freeBefore, freeAfter, false));
+                    TryReplaceAtomHelper(word.Horizontal, coords.Row, coords.Column, new(freeBefore, freeAfter, false));
                 }
             }
 
@@ -381,11 +414,11 @@ namespace Scrabble.Game
             if (sideCoords != null)
             {
                 Atom currentAtom = atomLineChart[sideCoords.Row, sideCoords.Column];
-                TryReplaceAtom(word.Horizontal, sideCoords.Row, sideCoords.Column, currentAtom.Adjacent == null ? new(currentAtom.FreeBefore, word.Stones[0].Played) : new(currentAtom.FreeBefore, word.Stones[0].Played, currentAtom.Adjacent));
+                TryReplaceAtomHelper(word.Horizontal, sideCoords.Row, sideCoords.Column, currentAtom.Adjacent == null ? new(currentAtom.FreeBefore, word.Stones[0].Played) : new(currentAtom.FreeBefore, word.Stones[0].Played, currentAtom.Adjacent));
 
                 currentAtom = atomCrossChart[sideCoords.Row, sideCoords.Column];
                 Adjacent? sideAdjacent = GetAdjacent(!word.Horizontal, sideCoords.Row, sideCoords.Column);
-                TryReplaceAtom(!word.Horizontal, sideCoords.Row, sideCoords.Column, sideAdjacent == null ? new(currentAtom.FreeBefore, currentAtom.FreeAfter) : new(currentAtom.FreeBefore, currentAtom.FreeAfter, sideAdjacent));
+                TryReplaceAtomHelper(!word.Horizontal, sideCoords.Row, sideCoords.Column, sideAdjacent == null ? new(currentAtom.FreeBefore, currentAtom.FreeAfter) : new(currentAtom.FreeBefore, currentAtom.FreeAfter, sideAdjacent));
             }
 
             // update atoms after word
@@ -393,20 +426,26 @@ namespace Scrabble.Game
             if (sideCoords != null)
             {
                 Atom currentAtom = atomLineChart[sideCoords.Row, sideCoords.Column];
-                TryReplaceAtom(word.Horizontal, sideCoords.Row, sideCoords.Column, currentAtom.Adjacent == null ? new(word.Stones[^1].Played, currentAtom.FreeAfter) : new(word.Stones[^1].Played, currentAtom.FreeAfter, currentAtom.Adjacent));
+                TryReplaceAtomHelper(word.Horizontal, sideCoords.Row, sideCoords.Column, currentAtom.Adjacent == null ? new(word.Stones[^1].Played, currentAtom.FreeAfter) : new(word.Stones[^1].Played, currentAtom.FreeAfter, currentAtom.Adjacent));
 
                 currentAtom = atomCrossChart[sideCoords.Row, sideCoords.Column];
                 Adjacent? sideAdjacent = GetAdjacent(!word.Horizontal, sideCoords.Row, sideCoords.Column);
-                TryReplaceAtom(!word.Horizontal, sideCoords.Row, sideCoords.Column, sideAdjacent == null ? new(currentAtom.FreeBefore, currentAtom.FreeAfter) : new(currentAtom.FreeBefore, currentAtom.FreeAfter, sideAdjacent));
+                TryReplaceAtomHelper(!word.Horizontal, sideCoords.Row, sideCoords.Column, sideAdjacent == null ? new(currentAtom.FreeBefore, currentAtom.FreeAfter) : new(currentAtom.FreeBefore, currentAtom.FreeAfter, sideAdjacent));
             }
 
             // update slots
-            UpdatePendingSlots();
+            UpdatePendingSlots(true, pendingHorizontalSlotUpdates);
+            UpdatePendingSlots(false, pendingVerticalSlotUpdates);
 
             return true;
+
+            void TryReplaceAtomHelper(bool horizontal, uint row, uint column, Atom newAtom)
+            {
+                TryReplaceAtom(horizontal, row, column, newAtom, horizontal ? pendingHorizontalSlotUpdates : pendingVerticalSlotUpdates);
+            }
         }
 
-        public IEnumerable<PlayedWord> FindPlays(List<char?> bagStones, IRule? condition = null)
+        public IEnumerable<PlayedWord> FindPlays(List<char?> bagStones, IRule? condition = null, CancellationToken cancellationToken = default)
         {
             if (!playingBag.HasStones(bagStones))
             {
@@ -445,153 +484,151 @@ namespace Scrabble.Game
                             uint searchColumn = column;
                             bool searchHorizontal = horizontal;
 
-                            positionalSearches.Add(Task.Run(
-                                () =>
+                            positionalSearches.Add(Task.Run(() =>
                                 {
                                     char?[] wordBuffer = new char?[slot.Squares.Length];
-
-                                    foreach (string word in Dictionary.FindWords(rule))
-                                    {
-                                        PlayedWordStone?[] playedStones = new PlayedWordStone[word.Length];
-
-                                        // score data
-                                        for (int k = 0; k < word.Length; k++)
+                                    foreach (string word in Dictionary.FindWords(rule, cancellationToken))
                                         {
-                                            wordBuffer[k] = word[k];
-                                        }
-                                        uint fullScore = CalculateScore2(slot, wordBuffer.AsSpan(0, word.Length), out uint?[] letterWeights);
+                                            PlayedWordStone?[] playedStones = new PlayedWordStone[word.Length];
 
-                                        // without jokers every new letter comes from the rack, so the word has exactly one version
-                                        if (bagStonesJokers == 0)
-                                        {
+                                            // score data
                                             for (int k = 0; k < word.Length; k++)
                                             {
-                                                if (slot.Field[k])
-                                                {
-                                                    Coords coords = GetNewCoords(searchHorizontal, searchRow, searchColumn, k)!;
-                                                    playedStones[k] = new(stones[coords.Row, coords.Column]!, false);
-                                                }
-                                                else
-                                                {
-                                                    playedStones[k] = new(new(word[k]), true);
-                                                }
+                                                wordBuffer[k] = word[k];
                                             }
-                                            results.Add(new PlayedWord(searchHorizontal, searchRow, searchColumn, playedStones!, fullScore));
-                                            continue;
-                                        }
+                                            uint fullScore = CalculateScore(slot, wordBuffer.AsSpan(0, word.Length), out uint?[] letterWeights);
 
-
-                                        uint totalJokers = bagStonesJokers;
-                                        uint totalMandatoryJokers = 0;
-                                        Dictionary<char, MandatoryJokers> mandatoryJokers = [];
-                                        bool[] mandatoryJokerUsed = new bool[word.Length];
-                                        foreach (var letterEntry in word.Where((c, i) => !slot.Field[i]).GroupBy(c => c).ToDictionary(g => g.Key, g => (uint)g.Count()))
-                                        {
-                                            if (!bagStonesDictionary.TryGetValue(letterEntry.Key, out uint count) && (count = 0) == 0 || count < letterEntry.Value)
+                                            // without jokers every new letter comes from the rack, so the word has exactly one version
+                                            if (bagStonesJokers == 0)
                                             {
-                                                uint jokerCount = letterEntry.Value - count;
-                                                mandatoryJokers[letterEntry.Key] = new(jokerCount, letterEntry.Value);
-                                                totalMandatoryJokers += jokerCount;
-                                            }
-                                        }
-
-                                        // backtracking to generate jokerful words
-                                        uint variantScore = fullScore;
-                                        int i = 0;
-                                        while (i >= 0)
-                                        {
-                                            if (slot.Field[i])
-                                            {
-                                                if (playedStones[i] == null)
+                                                for (int k = 0; k < word.Length; k++)
                                                 {
-                                                    Coords coords = GetNewCoords(searchHorizontal, searchRow, searchColumn, i)!;
-                                                    playedStones[i++] = new(stones[coords.Row, coords.Column]!, false);
-                                                }
-                                                else
-                                                {
-                                                    playedStones[i--] = null;
-                                                }
-                                            }
-                                            else
-                                            {
-                                                PlayedWordStone? playedStone = playedStones[i];
-                                                char letter = word[i];
-                                                mandatoryJokers.TryGetValue(letter, out MandatoryJokers? mandatory);
-                                                if (playedStone == null)
-                                                {
-                                                    if (mandatory is not null && mandatory.Jokers == mandatory.InWord)
+                                                    if (slot.Field[k])
                                                     {
-                                                        mandatory.Jokers--;
-                                                        totalMandatoryJokers--;
-                                                        totalJokers--;
-                                                        mandatoryJokerUsed[i] = true;
-
-                                                        variantScore -= letterWeights[i]!.Value;
-
-                                                        playedStones[i++] = new(new(letter, true), true);
+                                                        Coords coords = GetNewCoords(searchHorizontal, searchRow, searchColumn, k)!;
+                                                        playedStones[k] = new(stones[coords.Row, coords.Column]!, false);
                                                     }
                                                     else
                                                     {
-                                                        playedStones[i++] = new(new(letter), true);
+                                                        playedStones[k] = new(new(word[k]), true);
                                                     }
-
-                                                    mandatory?.InWord -= 1;
                                                 }
-                                                else
+                                                results.Add(new PlayedWord(searchHorizontal, searchRow, searchColumn, playedStones!, fullScore));
+                                                continue;
+                                            }
+
+
+                                            uint totalJokers = bagStonesJokers;
+                                            uint totalMandatoryJokers = 0;
+                                            Dictionary<char, MandatoryJokers> mandatoryJokers = [];
+                                            bool[] mandatoryJokerUsed = new bool[word.Length];
+                                            foreach (var letterEntry in word.Where((c, i) => !slot.Field[i]).GroupBy(c => c).ToDictionary(g => g.Key, g => (uint)g.Count()))
+                                            {
+                                                if (!bagStonesDictionary.TryGetValue(letterEntry.Key, out uint count) && (count = 0) == 0 || count < letterEntry.Value)
                                                 {
-                                                    if (playedStone.Stone.Joker)
+                                                    uint jokerCount = letterEntry.Value - count;
+                                                    mandatoryJokers[letterEntry.Key] = new(jokerCount, letterEntry.Value);
+                                                    totalMandatoryJokers += jokerCount;
+                                                }
+                                            }
+
+                                            // backtracking to generate jokerful words
+                                            uint variantScore = fullScore;
+                                            int i = 0;
+                                            while (i >= 0)
+                                            {
+                                                if (slot.Field[i])
+                                                {
+                                                    if (playedStones[i] == null)
                                                     {
-                                                        if (mandatoryJokerUsed[i])
-                                                        {
-                                                            mandatory!.Jokers++;
-                                                            totalMandatoryJokers++;
-                                                        }
-                                                        mandatory?.InWord += 1;
-                                                        totalJokers++;
-
-                                                        variantScore += letterWeights[i]!.Value;
-
+                                                        Coords coords = GetNewCoords(searchHorizontal, searchRow, searchColumn, i)!;
+                                                        playedStones[i++] = new(stones[coords.Row, coords.Column]!, false);
+                                                    }
+                                                    else
+                                                    {
                                                         playedStones[i--] = null;
                                                     }
-                                                    else
+                                                }
+                                                else
+                                                {
+                                                    PlayedWordStone? playedStone = playedStones[i];
+                                                    char letter = word[i];
+                                                    mandatoryJokers.TryGetValue(letter, out MandatoryJokers? mandatory);
+                                                    if (playedStone == null)
                                                     {
-                                                        if (totalJokers == 0 || (mandatory is null || mandatory.Jokers == 0) && totalMandatoryJokers == totalJokers)
+                                                        if (mandatory is not null && mandatory.Jokers == mandatory.InWord)
                                                         {
-                                                            mandatory?.InWord += 1;
-
-                                                            playedStones[i--] = null;
-                                                        }
-                                                        else
-                                                        {
+                                                            mandatory.Jokers--;
+                                                            totalMandatoryJokers--;
                                                             totalJokers--;
-                                                            if (mandatory?.Jokers > 0)
-                                                            {
-                                                                totalMandatoryJokers--;
-                                                                mandatory.Jokers--;
-                                                                mandatoryJokerUsed[i] = true;
-                                                            }
-                                                            else
-                                                            {
-                                                                mandatoryJokerUsed[i] = false;
-                                                            }
+                                                            mandatoryJokerUsed[i] = true;
 
                                                             variantScore -= letterWeights[i]!.Value;
 
                                                             playedStones[i++] = new(new(letter, true), true);
                                                         }
+                                                        else
+                                                        {
+                                                            playedStones[i++] = new(new(letter), true);
+                                                        }
+
+                                                        mandatory?.InWord -= 1;
+                                                    }
+                                                    else
+                                                    {
+                                                        if (playedStone.Stone.Joker)
+                                                        {
+                                                            if (mandatoryJokerUsed[i])
+                                                            {
+                                                                mandatory!.Jokers++;
+                                                                totalMandatoryJokers++;
+                                                            }
+                                                            mandatory?.InWord += 1;
+                                                            totalJokers++;
+
+                                                            variantScore += letterWeights[i]!.Value;
+
+                                                            playedStones[i--] = null;
+                                                        }
+                                                        else
+                                                        {
+                                                            if (totalJokers == 0 || (mandatory is null || mandatory.Jokers == 0) && totalMandatoryJokers == totalJokers)
+                                                            {
+                                                                mandatory?.InWord += 1;
+
+                                                                playedStones[i--] = null;
+                                                            }
+                                                            else
+                                                            {
+                                                                totalJokers--;
+                                                                if (mandatory?.Jokers > 0)
+                                                                {
+                                                                    totalMandatoryJokers--;
+                                                                    mandatory.Jokers--;
+                                                                    mandatoryJokerUsed[i] = true;
+                                                                }
+                                                                else
+                                                                {
+                                                                    mandatoryJokerUsed[i] = false;
+                                                                }
+
+                                                                variantScore -= letterWeights[i]!.Value;
+
+                                                                playedStones[i++] = new(new(letter, true), true);
+                                                            }
+                                                        }
                                                     }
                                                 }
-                                            }
 
-                                            if (i == word.Length)
-                                            {
-                                                results.Add(new PlayedWord(searchHorizontal, searchRow, searchColumn, [.. playedStones!], variantScore));
-                                                i--;
+                                                if (i == word.Length)
+                                                {
+                                                    results.Add(new PlayedWord(searchHorizontal, searchRow, searchColumn, [.. playedStones!], variantScore));
+                                                    i--;
+                                                }
                                             }
                                         }
-                                    }
                                 }
-                                )
+                                , cancellationToken)
                                 );
                         }
                     }
@@ -600,19 +637,13 @@ namespace Scrabble.Game
 
             Task.WhenAll(positionalSearches).ContinueWith(_ => results.CompleteAdding(), TaskScheduler.Default);
 
-            foreach (PlayedWord playedWord in results.GetConsumingEnumerable())
+            foreach (PlayedWord playedWord in results.GetConsumingEnumerable(cancellationToken))
             {
                 yield return playedWord;
             }
         }
 
-        /// <summary>
-        /// Scores <paramref name="word"/> played from the start of <paramref name="slot"/>, using the slot's precomputed square data.
-        /// A null letter is a joker and is worth 0. Letters on squares that already hold a stone are ignored: the stone's value comes from the slot.
-        /// <paramref name="letterWeights"/> gets, for each newly placed letter, how much it adds to the total (null for squares that already hold a stone),
-        /// so the score of a variant with more jokers is the full score minus the weights of the letters turned into jokers.
-        /// </summary>
-        private uint CalculateScore2(WordSlot slot, ReadOnlySpan<char?> word, out uint?[] letterWeights)
+        private uint CalculateScore(WordSlot slot, ReadOnlySpan<char?> word, out uint?[] letterWeights)
         {
             uint wordFactor = slot.Squares[word.Length - 1].WordFactor;
             letterWeights = new uint?[word.Length];
@@ -637,54 +668,12 @@ namespace Scrabble.Game
                 newLetterCount++;
             }
 
-            if (newLetterCount >= 7)
+            if (newLetterCount == 7)
             {
                 score += 50;
             }
 
             return score;
-        }
-
-        private uint CalculateScore(bool horizontal, uint row, uint column, BoardStone[] word)
-        {
-            uint wordScore = 0;
-            uint wordMultiplicationFactor = 1;
-            uint adjacentsScore = 0;
-            uint newLetters = 0;
-
-            Atom[,] atomChart = horizontal ? horizontalAtoms : verticalAtoms;
-
-            for (int i = 0; i < word.Length; i++)
-            {
-                Coords coords = GetNewCoords(horizontal, row, column, i)!;
-                BoardStone wordStone = word[i];
-
-                uint value = wordStone.Joker ? 0 : Bag.Letters[wordStone.Letter].Value;
-
-                if (stones[coords.Row, coords.Column] == null)
-                {
-                    Multiplier? multiplier = Board[coords.Row, coords.Column];
-                    uint letterFactor = multiplier?.Type == MultiplierType.Letter ? multiplier.Factor : 1;
-                    uint wordFactor = multiplier?.Type == MultiplierType.Word ? multiplier.Factor : 1;
-
-                    Adjacent? adjacent = atomChart[coords.Row, coords.Column].Adjacent;
-                    if (adjacent != null)
-                    {
-                        adjacentsScore += (adjacent.AddedValue + letterFactor * value) * wordFactor;
-                    }
-
-                    wordScore += letterFactor * value;
-                    wordMultiplicationFactor *= wordFactor;
-
-                    newLetters++;
-                }
-                else
-                {
-                    wordScore += value;
-                }
-            }
-
-            return wordScore * wordMultiplicationFactor + adjacentsScore + (uint)(newLetters == 7 ? 50 : 0);
         }
 
         private Adjacent? GetAdjacent(bool horizontal, uint row, uint column)
@@ -757,7 +746,7 @@ namespace Scrabble.Game
             }
         }
 
-        private void TryReplaceAtom(bool horizontal, uint row, uint column, Atom newAtom)
+        private void TryReplaceAtom(bool horizontal, uint row, uint column, Atom newAtom, Dictionary<uint, Range> pendingDictionary)
         {
             Atom[,] atomChart = horizontal ? horizontalAtoms : verticalAtoms;
             Atom currentAtom = atomChart[row, column];
@@ -773,11 +762,11 @@ namespace Scrabble.Game
             {
                 atomChart[row, column] = newAtom;
 
-                EnqueuePendingSlotUpdates(horizontal, row, column);
+                EnqueuePendingSlotUpdates(pendingDictionary, horizontal, row, column, pendingDictionary);
             }
         }
 
-        private void EnqueuePendingSlotUpdates(bool horizontal, uint row, uint column)
+        private void EnqueuePendingSlotUpdates(Dictionary<uint, Range> pendingDictionary, bool horizontal, uint row, uint column, Dictionary<uint, Range> slotUpdates)
         {
             WordSlot?[,] slotChart = horizontal ? horizontalSlots : verticalSlots;
             Coords? sideCoords = new(row, column);
@@ -792,7 +781,6 @@ namespace Scrabble.Game
                 sideCoords = GetNewCoords(horizontal, row, column, (int)-distance);
             }
 
-            Dictionary<uint, Range> slotUpdates = horizontal ? pendingHorizontalSlotUpdates : pendingVerticalSlotUpdates;
             uint anchor = horizontal ? column : row;
             uint line = horizontal ? row : column;
             if (slotUpdates.TryGetValue(line, out Range? range))
@@ -806,16 +794,8 @@ namespace Scrabble.Game
             }
         }
 
-        private void UpdatePendingSlots()
+        private void UpdatePendingSlots(bool horizontal, Dictionary<uint, Range> pendingDictionary)
         {
-            UpdatePendingSlots(true);
-            UpdatePendingSlots(false);
-        }
-
-        private void UpdatePendingSlots(bool horizontal)
-        {
-            var pendingDictionary = horizontal ? pendingHorizontalSlotUpdates : pendingVerticalSlotUpdates;
-            
             foreach (var entry in pendingDictionary)
             {
                 for (uint index = entry.Value.From; index <= entry.Value.To; index++)
@@ -823,8 +803,7 @@ namespace Scrabble.Game
                     UpdateSlot(horizontal, horizontal ? entry.Key : index, horizontal ? index : entry.Key);
                 }
             }
-            pendingDictionary.Clear();
-            
+            pendingDictionary.Clear();            
         }
 
         private void UpdateSlot(bool horizontal, uint row, uint column)

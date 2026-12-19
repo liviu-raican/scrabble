@@ -22,7 +22,7 @@ namespace Scrabble.Game
 			internal bool[] Field { get; } = [.. Squares.Select(sq => sq.Multiplier is null)];
 		}
 
-		private class Atom
+		private record Atom
 		{
 			private readonly bool isCenter;
 
